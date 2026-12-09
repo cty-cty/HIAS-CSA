@@ -799,3 +799,65 @@ htmlhtml[data-theme='ink'].dark .hero-panel {
   line-height: 1.35;
   text-align: left;
 }
+
+/* ============ 侧栏宽度修正：刊头需要 212px 才不会挤成竖排 ============ */
+@media (min-width: 1025px) {
+  .course-app.workspace-redesigned .workspace-tabs {
+    grid-template-columns: 212px minmax(0, 1fr);
+  }
+}
+
+.course-app .nav-masthead .m-term,
+.course-app .nav-masthead .m-prog {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.course-app .nav-masthead .m-stat {
+  white-space: nowrap;
+}
+
+.course-app .nav-masthead .m-stat span {
+  flex: none;
+}
+
+.course-app .nav-masthead .m-stat b {
+  flex: none;
+}
+
+.course-app .nav-masthead .m-stat i {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* ============ 侧栏宽度修正：刊头需要 212px 才不会挤成竖排 ============ */
+@media (min-width: 1025px) {
+  .course-app.workspace-redesigned .workspace-tabs {
+    grid-template-columns: 212px minmax(0, 1fr);
+  }
+}
+
+.course-app .nav-masthead .m-term,
+.course-app .nav-masthead .m-prog {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.course-app .nav-masthead .m-stat {
+  white-space: nowrap;
+}
+
+.course-app .nav-masthead .m-stat span {
+  flex: none;
+}
+
+.course-app .nav-masthead .m-stat b {
+  flex: none;
+}
+
+.course-app .nav-masthead .m-stat i {
+  flex: none;
+  white-space: nowrap;
+}
