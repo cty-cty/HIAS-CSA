@@ -1121,13 +1121,14 @@ export default function CourseExplorer({
     } catch {
       // 隐私模式下读取失败时保持默认值
     }
-    // 延后一帧写入，避免在 effect 体内同步 setState 触发级联渲染
-    const frame = window.requestAnimationFrame(() => {
+    // 延后到下一个宏任务写入，避免在 effect 体内同步 setState 触发级联渲染。
+    // 不用 requestAnimationFrame：页面在后台标签时 rAF 不触发，主题会不生效。
+    const timer = window.setTimeout(() => {
       setThemeTone(tone);
       setDarkMode(dark);
       setThemeReady(true);
-    });
-    return () => window.cancelAnimationFrame(frame);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
   useEffect(() => {
     if (!themeReady) return;
@@ -1211,11 +1212,11 @@ export default function CourseExplorer({
       stored = null;
     }
     if (!stored || !/^\d{4}-\d{2}-\d{2}$/.test(stored)) return;
-    const frame = window.requestAnimationFrame(() => {
+    const timer = window.setTimeout(() => {
       setTermStartDate(stored as string);
       setWeek(weekOfDate(stored as string, new Date()));
-    });
-    return () => window.cancelAnimationFrame(frame);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
   useEffect(() => {
     const timer = window.setInterval(() => setNowTick(new Date()), 60000);
