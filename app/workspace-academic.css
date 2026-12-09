@@ -1,0 +1,801 @@
+/*
+ * 学院风侧栏与主题（借鉴 HIAS-CSA 小程序设计系统）
+ * 暖灰背景 + 奶白表面 + 墨绿 #183D32；宋体刊头双线；选中项左侧指示条。
+ * 本文件只做覆盖，不改原有规则，便于单独回滚。
+ */
+
+/* ============ 主题令牌 ============ */
+html[data-theme='ink'] {
+  --color-background: #e6e5dc;
+  --color-foreground: #202d27;
+  --color-card: #fcfaf4;
+  --color-card-foreground: #202d27;
+  --color-popover: #fcfaf4;
+  --color-popover-foreground: #202d27;
+  --color-primary: #183d32;
+  --color-primary-foreground: #fcfaf4;
+  --color-secondary: #edf1e9;
+  --color-secondary-foreground: #183d32;
+  --color-muted: #eeede5;
+  --color-muted-foreground: #4f5c53;
+  --color-accent: #e4ece2;
+  --color-accent-foreground: #183d32;
+  --color-destructive: #b3402f;
+  --color-border: #ddded4;
+  --color-input: #ddded4;
+  --color-ring: #365f50;
+  --color-background: #e6e5dc;
+  --color-foreground: #202d27;
+  --color-card: #fcfaf4;
+  --color-card-foreground: #202d27;
+  --color-popover: #fcfaf4;
+  --color-popover-foreground: #202d27;
+  --color-primary: #183d32;
+  --color-primary-foreground: #fcfaf4;
+  --color-secondary: #edf1e9;
+  --color-secondary-foreground: #183d32;
+  --color-muted: #eeede5;
+  --color-muted-foreground: #4f5c53;
+  --color-accent: #e4ece2;
+  --color-accent-foreground: #183d32;
+  --color-destructive: #b3402f;
+  --color-border: #ddded4;
+  --color-input: #ddded4;
+  --color-ring: #365f50;
+  --background: #e6e5dc;
+  --foreground: #202d27;
+  --card: #fcfaf4;
+  --card-foreground: #202d27;
+  --popover: #fcfaf4;
+  --popover-foreground: #202d27;
+  --primary: #183d32;
+  --primary-foreground: #fcfaf4;
+  --secondary: #edf1e9;
+  --secondary-foreground: #183d32;
+  --muted: #eeede5;
+  --muted-foreground: #4f5c53;
+  --accent: #e4ece2;
+  --accent-foreground: #183d32;
+  --destructive: #b3402f;
+  --border: #ddded4;
+  --input: #ddded4;
+  --ring: #365f50;
+  --signal: #d95d2b;
+  --ok: #2c744f;
+  --ok-weak: #e0efe6;
+  --warn: #7e5f12;
+  --warn-weak: #f7efde;
+  --danger-weak: #f8e9e6;
+}
+
+html.dark {
+  --color-background: #0f141b;
+  --color-foreground: #e8edf5;
+  --color-card: #171d26;
+  --color-card-foreground: #e8edf5;
+  --color-popover: #171d26;
+  --color-popover-foreground: #e8edf5;
+  --color-primary: #7aa7e8;
+  --color-primary-foreground: #0f141b;
+  --color-secondary: #1c2430;
+  --color-secondary-foreground: #cfd8e6;
+  --color-muted: #1c2430;
+  --color-muted-foreground: #a3adc0;
+  --color-accent: #1f2a38;
+  --color-accent-foreground: #cfd8e6;
+  --color-destructive: #f08a8a;
+  --color-border: #28303c;
+  --color-input: #28303c;
+  --color-ring: #7aa7e8;
+  --color-background: #0f141b;
+  --color-foreground: #e8edf5;
+  --color-card: #171d26;
+  --color-card-foreground: #e8edf5;
+  --color-popover: #171d26;
+  --color-popover-foreground: #e8edf5;
+  --color-primary: #7aa7e8;
+  --color-primary-foreground: #0f141b;
+  --color-secondary: #1c2430;
+  --color-secondary-foreground: #cfd8e6;
+  --color-muted: #1c2430;
+  --color-muted-foreground: #a3adc0;
+  --color-accent: #1f2a38;
+  --color-accent-foreground: #cfd8e6;
+  --color-destructive: #f08a8a;
+  --color-border: #28303c;
+  --color-input: #28303c;
+  --color-ring: #7aa7e8;
+  --background: #0f141b;
+  --foreground: #e8edf5;
+  --card: #171d26;
+  --card-foreground: #e8edf5;
+  --popover: #171d26;
+  --popover-foreground: #e8edf5;
+  --primary: #7aa7e8;
+  --primary-foreground: #0f141b;
+  --secondary: #1c2430;
+  --secondary-foreground: #cfd8e6;
+  --muted: #1c2430;
+  --muted-foreground: #a3adc0;
+  --accent: #1f2a38;
+  --accent-foreground: #cfd8e6;
+  --destructive: #f08a8a;
+  --border: #28303c;
+  --input: #28303c;
+  --ring: #7aa7e8;
+  --signal: #e8804f;
+  --ok: #6fca9f;
+  --ok-weak: #17301f;
+  --warn: #e2b05e;
+  --warn-weak: #2e2616;
+  --danger-weak: #33201f;
+}
+
+html[data-theme='ink'].dark {
+  --color-background: #151a17;
+  --color-foreground: #e8e6db;
+  --color-card: #1f2621;
+  --color-card-foreground: #e8e6db;
+  --color-popover: #1f2621;
+  --color-popover-foreground: #e8e6db;
+  --color-primary: #a9cdb5;
+  --color-primary-foreground: #151a17;
+  --color-secondary: #232b25;
+  --color-secondary-foreground: #d5dccd;
+  --color-muted: #232b25;
+  --color-muted-foreground: #b4b8ac;
+  --color-accent: rgba(169, 205, 181, 0.13);
+  --color-accent-foreground: #a9cdb5;
+  --color-destructive: #e08a78;
+  --color-border: rgba(232, 230, 219, 0.13);
+  --color-input: rgba(232, 230, 219, 0.13);
+  --color-ring: #a9cdb5;
+  --color-background: #151a17;
+  --color-foreground: #e8e6db;
+  --color-card: #1f2621;
+  --color-card-foreground: #e8e6db;
+  --color-popover: #1f2621;
+  --color-popover-foreground: #e8e6db;
+  --color-primary: #a9cdb5;
+  --color-primary-foreground: #151a17;
+  --color-secondary: #232b25;
+  --color-secondary-foreground: #d5dccd;
+  --color-muted: #232b25;
+  --color-muted-foreground: #b4b8ac;
+  --color-accent: rgba(169, 205, 181, 0.13);
+  --color-accent-foreground: #a9cdb5;
+  --color-destructive: #e08a78;
+  --color-border: rgba(232, 230, 219, 0.13);
+  --color-input: rgba(232, 230, 219, 0.13);
+  --color-ring: #a9cdb5;
+  --background: #151a17;
+  --foreground: #e8e6db;
+  --card: #1f2621;
+  --card-foreground: #e8e6db;
+  --popover: #1f2621;
+  --popover-foreground: #e8e6db;
+  --primary: #a9cdb5;
+  --primary-foreground: #151a17;
+  --secondary: #232b25;
+  --secondary-foreground: #d5dccd;
+  --muted: #232b25;
+  --muted-foreground: #b4b8ac;
+  --accent: rgba(169, 205, 181, 0.13);
+  --accent-foreground: #a9cdb5;
+  --destructive: #e08a78;
+  --border: rgba(232, 230, 219, 0.13);
+  --input: rgba(232, 230, 219, 0.13);
+  --ring: #a9cdb5;
+  --signal: #e8804f;
+  --ok: #7fc49c;
+  --ok-weak: #1b2e22;
+  --warn: #d9b56b;
+  --warn-weak: #2e2616;
+  --danger-weak: #33211d;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+/* ============ 侧栏：纸面结构 ============ */
+.course-app.workspace-redesigned .workspace-nav {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px 10px 12px;
+  box-shadow: 1px 0 0 var(--border), 4px 0 14px -10px rgba(32, 45, 39, 0.16);
+}
+
+.course-app.workspace-redesigned .workspace-tab {
+  position: relative;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  border-radius: 9px;
+}
+
+.course-app.workspace-redesigned .workspace-tab:hover:not([data-active]) {
+  background: var(--muted);
+}
+
+.course-app.workspace-redesigned .workspace-tab[data-active] {
+  background: var(--accent);
+  color: var(--primary);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.course-app.workspace-redesigned .workspace-tab:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* 分组标题：宋体小标题，用伪元素插在第 1 / 第 4 项上方 */
+.course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(1) {
+  margin-top: 26px;
+}
+.course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(4) {
+  margin-top: 30px;
+}
+.course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(1)::before,
+.course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(4)::before {
+  position: absolute;
+  left: 10px;
+  top: -22px;
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(1)::before {
+  content: '选课';
+  top: -20px;
+}
+.course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(4)::before {
+  content: '参考';
+}
+
+/* ============ 侧栏刊头：培养进度摘要 ============ */
+.course-app.workspace-redesigned .nav-masthead {
+  padding: 2px 10px 0;
+}
+.course-app.workspace-redesigned .nav-masthead .m-term {
+  font-family: 'Songti SC', 'STSong', 'Noto Serif SC', serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--foreground);
+}
+.course-app.workspace-redesigned .nav-masthead .m-prog {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.course-app.workspace-redesigned .nav-masthead .m-rule {
+  margin-top: 10px;
+  height: 6px;
+  border-top: 5px solid var(--primary);
+  border-bottom: 2px solid var(--border);
+}
+.course-app.workspace-redesigned .nav-masthead .m-stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.course-app.workspace-redesigned .nav-masthead .m-stat:first-of-type {
+  margin-top: 10px;
+}
+.course-app.workspace-redesigned .nav-masthead .m-stat b {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.course-app.workspace-redesigned .nav-masthead .m-stat i {
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.course-app.workspace-redesigned .nav-masthead .m-stat i.is-ok {
+  background: var(--ok-weak);
+  color: var(--ok);
+}
+.course-app.workspace-redesigned .nav-masthead .m-stat i.is-warn {
+  background: var(--warn-weak);
+  color: var(--warn);
+}
+
+/* ============ 顶栏：主题切换 + 去重 ============ */
+.course-app.workspace-redesigned .theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--card);
+  color: var(--muted-foreground);
+}
+.course-app.workspace-redesigned .theme-toggle:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.course-app.workspace-redesigned .theme-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.course-app.workspace-redesigned .theme-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+@media (min-width: 1025px) {
+  /* 桌面右栏已有完整方案信息，顶栏不再重复展示已选概览 */
+  .course-app.workspace-redesigned .header-selection {
+    display: none;
+  }
+}
+
+/* ============ 手机端：导航换行不裁切 + 底部 5 项 ============ */
+@media (max-width: 1024px) {
+  .course-app.workspace-redesigned .workspace-nav {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    margin-bottom: 12px;
+  }
+  .course-app.workspace-redesigned .nav-masthead {
+    display: none;
+  }
+  .course-app.workspace-redesigned .workspace-tab-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    overflow: visible;
+    gap: 6px;
+  }
+  .course-app.workspace-redesigned .workspace-tab {
+    width: auto;
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 6px 12px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(1),
+  .course-app.workspace-redesigned .workspace-tab-list .workspace-tab:nth-child(4) {
+    margin-top: 0;
+  }
+  .course-app.workspace-redesigned .workspace-tab-list .workspace-tab::before {
+    content: none !important;
+  }
+  .course-app.workspace-redesigned .workspace-tab[data-active] {
+    box-shadow: inset 0 -3px 0 var(--primary);
+  }
+  .course-app.workspace-redesigned .mobile-selection-bar {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    background: var(--card);
+    border-top: 1px solid var(--border);
+    gap: 4px;
+  }
+  .course-app.workspace-redesigned .mobile-selection-bar > button {
+    min-height: 52px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+  }
+  .course-app.workspace-redesigned
+    .mobile-selection-bar
+    > button[aria-pressed='true'] {
+    color: var(--primary);
+    background: var(--accent);
+    font-weight: 600;
+  }
+}
+
+/* ============ 触控目标 ============ */
+.course-app.workspace-redesigned .workspace-tab,
+.course-app.workspace-redesigned .mobile-selection-bar > button {
+  min-height: 44px;
+}
+
+/* ============ 打印：隐藏新增导航装饰 ============ */
+@media print {
+  .course-app.workspace-redesigned .nav-masthead,
+  .course-app.workspace-redesigned .theme-toggle {
+    display: none;
+  }
+}
+
+/* ============ hero 渐变主题化 ============ */
+htmlhtml[data-theme='ink'] .hero-panel {
+  background:
+    radial-gradient(circle at 88% 5%, rgba(54, 95, 80, 0.42), transparent 23rem),
+    linear-gradient(125deg, #183d32 0%, #1f4a3c 44%, #255c4a 100%);
+}
+htmlhtml[data-theme='ink'].dark .hero-panel {
+  background:
+    radial-gradient(circle at 88% 5%, rgba(61, 107, 82, 0.3), transparent 23rem),
+    linear-gradient(125deg, #0f141b 0%, #15211b 44%, #1a2a22 100%);
+}
+
+/* ============ 深色：Tailwind slate 工具类跟随主题 ============ */
+.dark .course-app [class*='text-slate-'] { color: var(--muted-foreground); }
+.dark .course-app [class*='text-slate-9'],
+.dark .course-app [class*='text-slate-8'] { color: var(--foreground); }
+.dark .course-app [class*='bg-slate-'] { background-color: var(--muted); }
+.dark .course-app [class*='bg-slate-50'],
+.dark .course-app [class*='bg-slate-100'] { background-color: var(--card); }
+.dark .course-app [class*='border-slate-'] { border-color: var(--border); }
+.dark .course-app [class*='bg-white'] { background-color: var(--card); }
+.dark .course-app [class*='bg-background'] { background-color: var(--background); }
+
+/* 深色兜底：按钮与输入控件不再出现浅色底 */
+.dark .course-app [class*='bg-background'] { background-color: var(--card); }
+.dark .course-app [class*='dark:bg-input'] { background-color: var(--muted); }
+.dark .course-app .disclaimer-card { background: var(--muted); }
+
+/* 深色兜底：按钮与输入控件不再出现浅色底 */
+.dark .course-app [class*='bg-background'] { background-color: var(--card); }
+.dark .course-app [class*='dark:bg-input'] { background-color: var(--muted); }
+.dark .course-app .disclaimer-card { background: var(--muted); }
+
+/* ============ 课表：当前周 / 时刻线 / 进行中 / 空档 ============ */
+@media (min-width: 768px) {
+  .course-app .timetable-grid {
+    min-width: 0;
+    grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+  }
+}
+
+.course-app .timetable-cell.is-today {
+  background: var(--accent);
+}
+
+.course-app .timetable-day.is-today {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.course-app .timetable-now-cell {
+  position: relative;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.course-app .timetable-nowline {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--signal, #d95d2b);
+}
+
+.course-app .timetable-nowline > span {
+  position: absolute;
+  left: 4px;
+  top: -18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--signal, #d95d2b);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.course-app .timetable-course.is-ongoing {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.course-app .timetable-gap-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ok-weak);
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.course-app .timetable-gap-bar b {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.course-app .timetable-gap-action,
+.course-app .timetable-back-today {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.course-app .timetable-gap-action {
+  margin-left: auto;
+}
+
+.course-app .timetable-back-today {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* 深色：冲突提示条跟随主题 */
+.dark .course-app [class*='bg-rose-50'] {
+  background-color: var(--danger-weak);
+}
+.dark .course-app [class*='text-rose-700'],
+.dark .course-app [class*='text-rose-800'] {
+  color: var(--destructive);
+}
+
+/* ============ 课表：当前周 / 时刻线 / 进行中 / 空档 ============ */
+@media (min-width: 768px) {
+  .course-app .timetable-grid {
+    min-width: 0;
+    grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+  }
+}
+
+.course-app .timetable-cell.is-today {
+  background: var(--accent);
+}
+
+.course-app .timetable-day.is-today {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.course-app .timetable-now-cell {
+  position: relative;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.course-app .timetable-nowline {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--signal, #d95d2b);
+}
+
+.course-app .timetable-nowline > span {
+  position: absolute;
+  left: 4px;
+  top: -18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--signal, #d95d2b);
+  color: #fff;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.course-app .timetable-course.is-ongoing {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.course-app .timetable-gap-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--ok-weak);
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.course-app .timetable-gap-bar b {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.course-app .timetable-gap-action,
+.course-app .timetable-back-today {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.course-app .timetable-gap-action {
+  margin-left: auto;
+}
+
+.course-app .timetable-back-today {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+/* 深色：冲突提示条跟随主题 */
+.dark .course-app [class*='bg-rose-50'] {
+  background-color: var(--danger-weak);
+}
+.dark .course-app [class*='text-rose-700'],
+.dark .course-app [class*='text-rose-800'] {
+  color: var(--destructive);
+}
+
+/* ============ 首屏引导条（替代强制弹窗） ============ */
+.course-app .setup-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--warn-weak);
+  font-size: 13px;
+  color: var(--warn);
+}
+
+.course-app .setup-banner-text {
+  color: var(--muted-foreground);
+}
+
+.course-app .setup-banner-text b {
+  margin-right: 8px;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.course-app .setup-banner-action {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.course-app .setup-banner-dismiss {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+
+/* ============ 右栏方案检查：摘要 + 紧凑快捷入口 ============ */
+.course-app .plan-next-steps h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.course-app .plan-check-pass {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ok-weak);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.course-app .plan-course-shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.course-app .plan-course-shortcuts > button {
+  min-height: 40px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+/* ============ 首屏引导条（替代强制弹窗） ============ */
+.course-app .setup-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--warn-weak);
+  font-size: 13px;
+  color: var(--warn);
+}
+
+.course-app .setup-banner-text {
+  color: var(--muted-foreground);
+}
+
+.course-app .setup-banner-text b {
+  margin-right: 8px;
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.course-app .setup-banner-action {
+  margin-left: auto;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.course-app .setup-banner-dismiss {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+}
+
+/* ============ 右栏方案检查：摘要 + 紧凑快捷入口 ============ */
+.course-app .plan-next-steps h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.course-app .plan-check-pass {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--ok-weak);
+  color: var(--ok);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.course-app .plan-course-shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.course-app .plan-course-shortcuts > button {
+  min-height: 40px;
+  padding: 6px 8px;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+}

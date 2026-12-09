@@ -24,7 +24,7 @@
   top: 20px;
   margin: 0;
   padding: 16px 10px;
-  background: #234c89;
+  background: var(--primary);
   border-radius: 12px;
 }
 .course-app.workspace-redesigned .workspace-tab-list {
@@ -43,7 +43,7 @@
   min-height: 48px;
   padding: 10px;
   font-size: 14px;
-  color: #e6eefb;
+  color: var(--accent);
   border-radius: 8px;
   border: 0;
   white-space: normal;
@@ -54,11 +54,11 @@
   flex-shrink: 0;
 }
 .course-app.workspace-redesigned .workspace-tab[data-active] {
-  background: #fff;
-  color: #234c89;
+  background: var(--card);
+  color: var(--primary);
 }
 .course-app.workspace-redesigned .workspace-tab:hover:not([data-active]) {
-  background: #315c9a;
+  background: var(--primary);
 }
 .course-app.workspace-redesigned .workspace-tab::after {
   content: none;
@@ -94,7 +94,7 @@
 .course-app.workspace-redesigned .workspace-view-switch {
   display: flex;
   gap: 24px;
-  border-bottom: 1px solid #dce4ee;
+  border-bottom: 1px solid var(--border);
 }
 .course-app.workspace-redesigned .workspace-view-switch button {
   display: inline-flex;
@@ -103,7 +103,7 @@
   padding: 12px 0;
   min-height: 48px;
   font-size: 15px;
-  color: #54657b;
+  color: var(--muted-foreground);
   border-bottom: 2px solid transparent;
 }
 .course-app.workspace-redesigned .workspace-view-switch svg {
@@ -113,8 +113,8 @@
 .course-app.workspace-redesigned
   .workspace-view-switch
   button[aria-pressed='true'] {
-  color: #234c89;
-  border-bottom-color: #234c89;
+  color: var(--primary);
+  border-bottom-color: var(--primary);
   font-weight: 700;
 }
 .course-app.workspace-redesigned .catalog-plan-strip {
@@ -129,7 +129,7 @@
 .course-app.workspace-redesigned .catalog-filters {
   padding: 16px;
   border-radius: 12px;
-  background: white;
+  background: var(--card);
 }
 .course-app.workspace-redesigned .filter-bottom-row {
   align-items: flex-start;
@@ -146,23 +146,23 @@
 .course-app.workspace-redesigned .browse-return-note {
   font-size: 14px;
   line-height: 1.65;
-  color: #54657b;
+  color: var(--muted-foreground);
   margin: 0 0 16px;
 }
 .course-app.workspace-redesigned .browse-return-note button {
   margin-left: 8px;
   min-height: 32px;
-  color: #234c89;
+  color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .course-app.workspace-redesigned .catalog-grid.catalog-list {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
-  border: 1px solid #dce4ee;
+  border: 1px solid var(--border);
   border-radius: 12px;
   overflow: clip;
-  background: #fff;
+  background: var(--card);
 }
 .course-app.workspace-redesigned .catalog-list .course-card {
   display: grid;
@@ -170,7 +170,7 @@
   gap: 10px 20px;
   padding: 20px;
   border: 0;
-  border-bottom: 1px solid #dce4ee;
+  border-bottom: 1px solid var(--border);
   border-radius: 0;
   min-width: 0;
 }
@@ -277,7 +277,7 @@
 }
 .course-app.workspace-redesigned .schedule-more summary {
   cursor: pointer;
-  color: #234c89;
+  color: var(--primary);
   min-height: 32px;
 }
 .course-app.workspace-redesigned .selection-sidebar {
@@ -302,7 +302,7 @@
 }
 .course-app.workspace-redesigned .plan-eligible {
   padding-block: 16px;
-  border-block: 1px solid #dce4ee;
+  border-block: 1px solid var(--border);
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -315,18 +315,18 @@
 }
 .course-app.workspace-redesigned .plan-eligible strong {
   font-size: 24px;
-  color: #234c89;
+  color: var(--primary);
 }
 .course-app.workspace-redesigned .plan-eligible small {
   font-size: 14px;
   font-weight: 400;
-  color: #54657b;
+  color: var(--muted-foreground);
 }
 .course-app.workspace-redesigned .plan-eligible p {
   flex-basis: 100%;
   font-size: 12px;
   line-height: 1.6;
-  color: #54657b;
+  color: var(--muted-foreground);
 }
 .course-app.workspace-redesigned .plan-next-steps {
   padding-block: 20px;
@@ -341,10 +341,10 @@
   width: 100%;
   text-align: left;
   padding-block: 10px;
-  border-bottom: 1px solid #e7edf4;
+  border-bottom: 1px solid var(--muted);
 }
 .course-app.workspace-redesigned .plan-next-steps button > span {
-  color: #54657b;
+  color: var(--muted-foreground);
   font-size: 12px;
   display: block;
 }
@@ -355,13 +355,13 @@
 }
 .course-app.workspace-redesigned .plan-next-steps button small {
   display: block;
-  color: #54657b;
+  color: var(--muted-foreground);
   font-size: 12px;
   line-height: 1.65;
   margin-top: 3px;
 }
 .course-app.workspace-redesigned .plan-next-steps .plan-full-progress {
-  color: #234c89;
+  color: var(--primary);
   border-bottom: 0;
   font-size: 14px;
   display: flex;
@@ -401,7 +401,7 @@
 }
 .course-app.workspace-redesigned .inline-timetable .section-heading p {
   font-size: 14px;
-  color: #54657b;
+  color: var(--muted-foreground);
   margin-top: 6px;
 }
 .course-app.workspace-redesigned .workspace-timetable-content {
@@ -419,7 +419,7 @@
   max-width: 100%;
   overflow-x: auto;
   margin-block: 16px;
-  border: 1px solid #dce4ee;
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 .recommendation-comparison table {
@@ -432,22 +432,22 @@
   text-align: left;
   padding: 12px;
   font-size: 14px;
-  color: #54657b;
+  color: var(--muted-foreground);
   white-space: normal;
 }
 .recommendation-comparison th {
-  background: #edf3fb;
-  color: #182e49;
+  background: var(--accent);
+  color: var(--foreground);
   font-weight: 600;
 }
 .recommendation-comparison th,
 .recommendation-comparison td {
   padding: 12px;
   text-align: left;
-  border-top: 1px solid #dce4ee;
+  border-top: 1px solid var(--border);
 }
 .recommendation-reasons summary {
-  color: #234c89;
+  color: var(--primary);
   cursor: pointer;
   min-height: 36px;
   padding-top: 8px;
@@ -458,7 +458,7 @@
   line-height: 1.65;
 }
 .mobile-plan-sheet .course-app {
-  background: #fff;
+  background: var(--card);
   padding: 0;
 }
 .mobile-plan-sheet .course-app .selection-sidebar {
@@ -471,7 +471,7 @@
 }
 .mobile-plan-sheet {
   max-width: min(100vw, 420px);
-  background: #fff;
+  background: var(--card);
 }
 @media (max-width: 1200px) {
   .course-app.workspace-redesigned .workspace-tabs {
@@ -529,8 +529,8 @@
     z-index: 30;
     bottom: 0;
     inset-inline: 0;
-    background: #fff;
-    border-top: 1px solid #dce4ee;
+    background: var(--card);
+    border-top: 1px solid var(--border);
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
     gap: 8px;
   }
@@ -541,7 +541,7 @@
     justify-content: center;
     gap: 4px;
     min-height: 52px;
-    color: #54657b;
+    color: var(--muted-foreground);
     font-size: 14px;
     text-align: center;
     border-radius: 8px;
@@ -549,8 +549,8 @@
   .course-app.workspace-redesigned
     .mobile-selection-bar
     > button[aria-pressed='true'] {
-    color: #234c89;
-    background: #edf3fb;
+    color: var(--primary);
+    background: var(--accent);
   }
   .course-app.workspace-redesigned .mobile-selection-bar svg {
     width: 20px;

@@ -36,6 +36,8 @@ import {
   GraduationCap,
   Info,
   MapPin,
+  Moon,
+  Palette,
   Presentation,
   Repeat2,
   RefreshCw,
@@ -44,6 +46,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  Sun,
   Target,
   Trash2,
   Users,
@@ -346,6 +349,65 @@ type BackupPayload = {
 };
 
 const DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+// 默认作息：13 节，与小程序保持一致；每节 45 分钟
+const PERIOD_STARTS = [
+  '08:30',
+  '09:20',
+  '10:25',
+  '11:15',
+  '13:30',
+  '14:20',
+  '15:25',
+  '16:15',
+  '17:05',
+  '18:30',
+  '19:20',
+  '20:15',
+  '21:05',
+];
+const LESSON_MINUTES = 45;
+const DEFAULT_TERM_START = '2026-08-31';
+
+function minutesOfTime(value: string) {
+  const [hours, minutes] = value.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+function weekOfDate(termStart: string, now: Date) {
+  const start = new Date(`${termStart}T00:00:00`);
+  if (Number.isNaN(start.getTime())) return 1;
+  const diffDays = Math.floor((now.getTime() - start.getTime()) / 86400000);
+  return Math.min(20, Math.max(1, Math.floor(diffDays / 7) + 1));
+}
+
+function currentPeriodState(now: Date) {
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  for (let index = 0; index < PERIOD_STARTS.length; index += 1) {
+    const start = minutesOfTime(PERIOD_STARTS[index]);
+    const end = start + LESSON_MINUTES;
+    if (minutes >= start && minutes < end) {
+      return {
+        period: index + 1,
+        progress: (minutes - start) / LESSON_MINUTES,
+        phase: 'during' as const,
+      };
+    }
+    if (minutes < start) {
+      return { period: index + 1, progress: 0, phase: 'before' as const };
+    }
+  }
+  return { period: 0, progress: 0, phase: 'after' as const };
+}
+
+function periodRangeText(start: number, end: number) {
+  const from = PERIOD_STARTS[start - 1];
+  const endMinutes = minutesOfTime(PERIOD_STARTS[end - 1]) + LESSON_MINUTES;
+  const to = `${String(Math.floor(endMinutes / 60)).padStart(2, '0')}:${String(
+    endMinutes % 60,
+  ).padStart(2, '0')}`;
+  return `${from}–${to}`;
+}
 const PAGE_SIZE = 24;
 const EXAM_BUCKETS: ExamBucket[] = [
   {
@@ -1038,6 +1100,54 @@ export default function CourseExplorer({
     media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
   }, []);
+
+  // 主题：墨绿学院风（默认）/ 学院蓝；深浅色跟随系统，可手动覆盖
+  const [themeTone, setThemeTone] = useState<'ink' | 'blue'>('ink');
+  const [darkMode, setDarkMode] = useState(false);
+  const [themeReady, setThemeReady] = useState(false);
+  useEffect(() => {
+    let tone: 'ink' | 'blue' = 'ink';
+    let dark = false;
+    try {
+      const storedTone = window.localStorage.getItem('hias-theme-v1');
+      if (storedTone === 'blue' || storedTone === 'ink') tone = storedTone;
+      const storedDark = window.localStorage.getItem('hias-dark-v1');
+      if (storedDark === 'dark') dark = true;
+      else if (storedDark === 'light') dark = false;
+      else dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('theme') === 'blue') tone = 'blue';
+      if (params.get('theme') === 'ink') tone = 'ink';
+    } catch {
+      // 隐私模式下读取失败时保持默认值
+    }
+    // 延后一帧写入，避免在 effect 体内同步 setState 触发级联渲染
+    const frame = window.requestAnimationFrame(() => {
+      setThemeTone(tone);
+      setDarkMode(dark);
+      setThemeReady(true);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => {
+    if (!themeReady) return;
+    const root = document.documentElement;
+    root.dataset.theme = themeTone;
+    root.classList.toggle('dark', darkMode);
+    try {
+      // URL 带 theme 参数时只影响本次预览，不覆盖用户记忆
+      if (!new URLSearchParams(window.location.search).get('theme')) {
+        if (!new URLSearchParams(window.location.search).get('theme')) {
+        if (!new URLSearchParams(window.location.search).get('theme')) {
+        window.localStorage.setItem('hias-theme-v1', themeTone);
+      }
+      }
+      }
+      window.localStorage.setItem('hias-dark-v1', darkMode ? 'dark' : 'light');
+    } catch {
+      // 写入失败不影响本次会话
+    }
+  }, [themeTone, darkMode, themeReady]);
   const [storageReady, setStorageReady] = useState(false);
   const [storageStatus, setStorageStatus] = useState<
     'loading' | 'saved' | 'synced' | 'error'
@@ -1088,7 +1198,33 @@ export default function CourseExplorer({
   >(null);
   const [programPlanMessage, setProgramPlanMessage] = useState('');
   const [programPlanError, setProgramPlanError] = useState('');
-  const [week, setWeek] = useState(2);
+  const [week, setWeek] = useState(() =>
+    weekOfDate(DEFAULT_TERM_START, new Date()),
+  );
+  const [termStartDate, setTermStartDate] = useState(DEFAULT_TERM_START);
+  const [nowTick, setNowTick] = useState(() => new Date());
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem('hias-term-start-v1');
+    } catch {
+      stored = null;
+    }
+    if (!stored || !/^\d{4}-\d{2}-\d{2}$/.test(stored)) return;
+    const frame = window.requestAnimationFrame(() => {
+      setTermStartDate(stored as string);
+      setWeek(weekOfDate(stored as string, new Date()));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const currentWeek = weekOfDate(termStartDate, nowTick);
+  const todayIndex = (nowTick.getDay() + 6) % 7;
+  const periodState = currentPeriodState(nowTick);
+  const isCurrentWeek = week === currentWeek;
   const [detailCourse, setDetailCourse] = useState<Course | null>(null);
   const [historicalRecords, setHistoricalRecords] = useState<
     HistoricalRecord[]
@@ -1116,6 +1252,7 @@ export default function CourseExplorer({
     useState<FeedbackContext | null>(null);
   const [exportReminderOpen, setExportReminderOpen] = useState(false);
   const [isInitialSetup, setIsInitialSetup] = useState(false);
+  const [setupBannerDismissed, setSetupBannerDismissed] = useState(false);
   const [clearDialogOpen, setClearDialogOpen] = useState(false);
   const [sportsLimitOpen, setSportsLimitOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -1511,7 +1648,8 @@ export default function CourseExplorer({
       const needsInitialSetup =
         window.localStorage.getItem(INITIAL_SETTINGS_STORAGE_KEY) !== '1';
       setIsInitialSetup(needsInitialSetup);
-      setSettingsOpen(needsInitialSetup);
+      // 不再强制弹窗：改为顶部可关闭引导条，用户可先浏览再确认
+      setSettingsOpen(false);
     }, 0);
     return () => window.clearTimeout(restoration);
   }, []);
@@ -3071,6 +3209,24 @@ export default function CourseExplorer({
     { value: 'data', label: '工具与数据', icon: RefreshCw },
   ] as const;
 
+  // 侧栏刊头用的学期短标签：从「2026—2027学年(秋)第一学期」提取「2026 秋」
+  const termShortLabel = (() => {
+    const match = /(\d{4})[^（(]*[（(]([春夏秋])/.exec(activeDataset.label);
+    return match ? `${match[1]} ${match[2]}` : activeDataset.label;
+  })();
+  const coreTarget = programGaps.coreTarget;
+  const professionalTarget = programGaps.professionalTarget;
+  const coreMet = coreTarget !== null && programGaps.coreCount >= coreTarget;
+  const professionalMet =
+    professionalTarget !== null &&
+    programGaps.professionalCount >= professionalTarget;
+  const eligibleMet =
+    programGaps.semesterMinimumTarget !== null &&
+    semesterEligibleCredits >= programGaps.semesterMinimumTarget;
+  const passedChecks = [coreMet, professionalMet, eligibleMet].filter(
+    Boolean,
+  ).length;
+
   const selectionPanel = (
     <aside className="selection-sidebar" aria-label="本学期选课方案">
       <div className="selection-summary-head">
@@ -3108,7 +3264,12 @@ export default function CourseExplorer({
         <p>按现有培养规则计算，与方案合计口径不同。</p>
       </div>
       <div className="plan-next-steps">
-        <h3>方案检查</h3>
+        <h3>
+          方案检查
+          {passedChecks > 0 && (
+            <span className="plan-check-pass">{passedChecks} 项达标</span>
+          )}
+        </h3>
         <div className="plan-course-shortcuts">
           <button
             type="button"
@@ -3324,6 +3485,36 @@ export default function CourseExplorer({
     </aside>
   );
 
+  // 今日空档：当前周、今天没有排课的连续节次
+  const todayBusyPeriods = new Set<number>();
+  if (isCurrentWeek) {
+    selectedCourses.forEach((course) => {
+      course.schedules.forEach((schedule) => {
+        if (schedule.dayIndex !== todayIndex) return;
+        if (!schedule.weeks.includes(week)) return;
+        for (let period = schedule.start; period <= schedule.end; period += 1) {
+          todayBusyPeriods.add(period);
+        }
+      });
+    });
+  }
+  const todayGaps: Array<{ start: number; end: number }> = [];
+  if (isCurrentWeek && selectedCourses.length > 0) {
+    let gapStart = 0;
+    for (let period = 1; period <= 13; period += 1) {
+      if (!todayBusyPeriods.has(period)) {
+        if (gapStart === 0) gapStart = period;
+      } else if (gapStart !== 0) {
+        todayGaps.push({ start: gapStart, end: period - 1 });
+        gapStart = 0;
+      }
+    }
+    if (gapStart !== 0) todayGaps.push({ start: gapStart, end: 13 });
+  }
+  const nowClockText = `${String(nowTick.getHours()).padStart(2, '0')}:${String(
+    nowTick.getMinutes(),
+  ).padStart(2, '0')}`;
+
   const timetableContent = (
     <div className="workspace-timetable-content">
       {selectedCourses.some((course) => !course.schedules.length) && (
@@ -3342,25 +3533,36 @@ export default function CourseExplorer({
         )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs leading-5 text-slate-500">
-          桌面端横向滚动可查看完整一周；点击课程块可查看课程详情。
+          点击课程块可查看课程详情；课表按所选周次显示。
         </p>
-        <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
-          查看周次
-          <NativeSelect
-            aria-label="查看周次"
-            className="min-w-28 [&>select]:h-10"
-            onChange={(event) => setWeek(Number(event.target.value))}
-            value={week}
-          >
-            {Array.from({ length: 20 }, (_, index) => index + 1).map(
-              (value) => (
-                <NativeSelectOption key={value} value={value}>
-                  第 {value} 周
-                </NativeSelectOption>
-              ),
-            )}
-          </NativeSelect>
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {week !== currentWeek && (
+            <button
+              type="button"
+              className="timetable-back-today"
+              onClick={() => setWeek(currentWeek)}
+            >
+              回到本周（第 {currentWeek} 周）
+            </button>
+          )}
+          <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
+            查看周次
+            <NativeSelect
+              aria-label="查看周次"
+              className="min-w-28 [&>select]:h-10"
+              onChange={(event) => setWeek(Number(event.target.value))}
+              value={week}
+            >
+              {Array.from({ length: 20 }, (_, index) => index + 1).map(
+                (value) => (
+                  <NativeSelectOption key={value} value={value}>
+                    第 {value} 周{value === currentWeek ? '（本周）' : ''}
+                  </NativeSelectOption>
+                ),
+              )}
+            </NativeSelect>
+          </label>
+        </div>
       </div>
       {selectedCourses.length ? (
         <div className="min-w-0 w-full rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
@@ -3370,12 +3572,34 @@ export default function CourseExplorer({
               门课程时间重叠，已用红色标出。
             </div>
           )}
+          {isCurrentWeek && todayGaps.length > 0 && (
+            <div className="timetable-gap-bar">
+              <Clock3 className="size-4" aria-hidden="true" />
+              <span>今日空档</span>
+              {todayGaps.slice(0, 3).map((gap) => (
+                <b key={`${gap.start}-${gap.end}`}>
+                  第 {gap.start}
+                  {gap.end > gap.start ? `-${gap.end}` : ''} 节（
+                  {periodRangeText(gap.start, gap.end)}）
+                </b>
+              ))}
+              <button
+                type="button"
+                className="timetable-gap-action"
+                onClick={showCatalog}
+              >
+                去挑课
+              </button>
+            </div>
+          )}
           <div className="w-full min-w-0 overflow-x-auto pb-2">
             <div className="timetable-grid">
               <div className="timetable-corner">节次</div>
               {DAYS.map((label, index) => (
                 <div
-                  className="timetable-day"
+                  className={`timetable-day${
+                    isCurrentWeek && index === todayIndex ? ' is-today' : ''
+                  }`}
                   key={label}
                   style={{ gridColumn: index + 2, gridRow: 1 }}
                 >
@@ -3398,7 +3622,11 @@ export default function CourseExplorer({
                 Array.from({ length: 13 }, (_, index) => index + 1).map(
                   (period) => (
                     <div
-                      className="timetable-cell"
+                      className={`timetable-cell${
+                        isCurrentWeek && dayIndex === todayIndex
+                          ? ' is-today'
+                          : ''
+                      }`}
                       key={`${dayIndex}-${period}`}
                       style={{
                         gridColumn: dayIndex + 2,
@@ -3414,9 +3642,17 @@ export default function CourseExplorer({
                   .map((schedule, scheduleIndex) => {
                     const color = courseColor(course.id);
                     const conflict = currentWeekConflicts.has(course.id);
+                    const ongoing =
+                      isCurrentWeek &&
+                      schedule.dayIndex === todayIndex &&
+                      periodState.phase === 'during' &&
+                      periodState.period >= schedule.start &&
+                      periodState.period <= schedule.end;
                     return (
                       <button
-                        className={`timetable-course ${conflict ? 'timetable-course-conflict' : ''}`}
+                        className={`timetable-course${
+                          conflict ? ' timetable-course-conflict' : ''
+                        }${ongoing ? ' is-ongoing' : ''}`}
                         key={`${course.id}-${scheduleIndex}`}
                         onClick={() => setDetailCourse(course)}
                         style={{
@@ -3433,6 +3669,23 @@ export default function CourseExplorer({
                       </button>
                     );
                   }),
+              )}
+              {isCurrentWeek && periodState.phase === 'during' && (
+                <div
+                  className="timetable-now-cell"
+                  style={{
+                    gridColumn: todayIndex + 2,
+                    gridRow: periodState.period + 1,
+                  }}
+                  aria-hidden="true"
+                >
+                  <div
+                    className="timetable-nowline"
+                    style={{ top: `${periodState.progress * 100}%` }}
+                  >
+                    <span>{nowClockText}</span>
+                  </div>
+                </div>
               )}
             </div>
           </div>
@@ -3503,6 +3756,38 @@ export default function CourseExplorer({
                 aria-hidden="true"
               />
             </button>
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={() =>
+                setThemeTone((tone) => (tone === 'ink' ? 'blue' : 'ink'))
+              }
+              aria-label={
+                themeTone === 'ink'
+                  ? '切换到学院蓝主题'
+                  : '切换到学院风墨绿主题'
+              }
+              title={
+                themeTone === 'ink'
+                  ? '当前：学院风墨绿，点击切换学院蓝'
+                  : '当前：学院蓝，点击切换学院风墨绿'
+              }
+            >
+              <Palette aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={() => setDarkMode((dark) => !dark)}
+              aria-label={darkMode ? '切换到浅色模式' : '切换到深色模式'}
+              title={darkMode ? '当前：深色，点击切换浅色' : '当前：浅色，点击切换深色'}
+            >
+              {darkMode ? (
+                <Moon aria-hidden="true" />
+              ) : (
+                <Sun aria-hidden="true" />
+              )}
+            </button>
             <NativeSelect
               id="term-select"
               aria-label="切换课程数据学期"
@@ -3531,6 +3816,29 @@ export default function CourseExplorer({
           </button>
           <span>最终课程安排以学校正式通知为准</span>
         </div>
+        {isInitialSetup && !setupBannerDismissed && (
+          <output className="setup-banner">
+            <span className="setup-banner-text">
+              <b>培养设置待确认</b>
+              {activePlan.label} ·{' '}
+              {englishStatusLabel(englishExemptionStatus)}
+            </span>
+            <button
+              type="button"
+              className="setup-banner-action"
+              onClick={() => setSettingsOpen(true)}
+            >
+              去确认
+            </button>
+            <button
+              type="button"
+              className="setup-banner-dismiss"
+              onClick={() => setSetupBannerDismissed(true)}
+            >
+              稍后
+            </button>
+          </output>
+        )}
         {storageReady && roomCorrection.changes.length > 0 && (
           <div className="workspace-feedback">
             <p>
@@ -3573,6 +3881,48 @@ export default function CourseExplorer({
           }}
         >
           <div className="workspace-nav">
+            <div className="nav-masthead">
+              <div className="m-term">{activePlan.program || activePlan.label}</div>
+              <div className="m-prog">
+                {activePlan.degree} · {termShortLabel}
+              </div>
+              <div className="m-rule" />
+              <div className="m-stat">
+                <span>核心课</span>
+                <b>
+                  {programGaps.coreCount} / {coreTarget ?? '待确认'}
+                </b>
+                <i className={coreMet ? 'is-ok' : 'is-warn'}>
+                  {coreMet ? '达标' : '待补'}
+                </i>
+              </div>
+              <div className="m-stat">
+                <span>专业课</span>
+                <b>
+                  {programGaps.professionalCount} /{' '}
+                  {professionalTarget ?? '待确认'}
+                </b>
+                <i className={professionalMet ? 'is-ok' : 'is-warn'}>
+                  {professionalMet ? '达标' : '待补'}
+                </i>
+              </div>
+              <div className="m-stat">
+                <span>有效学分</span>
+                <b>
+                  {formatCredits(semesterEligibleCredits)}
+                  {programGaps.semesterMinimumTarget !== null
+                    ? ` / ${programGaps.semesterMinimumTarget}`
+                    : ''}
+                </b>
+                <i className={eligibleMet ? 'is-ok' : 'is-warn'}>
+                  {programGaps.semesterMinimumTarget === null
+                    ? '不限'
+                    : eligibleMet
+                      ? '达标'
+                      : '待补'}
+                </i>
+              </div>
+            </div>
             <TabsList className="workspace-tab-list" aria-label="选课助手导航">
               {navigation.map(({ value, label, icon: Icon }) => (
                 <TabsTrigger
@@ -4150,7 +4500,7 @@ export default function CourseExplorer({
                                       course.name,
                                     ) ? (
                                       <Badge
-                                        className="bg-indigo-50 text-indigo-700"
+                                        className="bg-accent text-primary"
                                         variant="secondary"
                                       >
                                         方案核心课
@@ -4159,7 +4509,7 @@ export default function CourseExplorer({
                                         course.name,
                                       ) ? (
                                       <Badge
-                                        className="bg-indigo-50 text-indigo-700"
+                                        className="bg-accent text-primary"
                                         variant="secondary"
                                       >
                                         方案专业课
@@ -4663,7 +5013,7 @@ export default function CourseExplorer({
                                 {historyToVerify.map((record) => (
                                   <li key={record.id}>
                                     <a
-                                      className="font-medium text-blue-800 underline"
+                                      className="font-medium text-primary underline"
                                       href={`#history-record-${record.id}`}
                                     >
                                       {record.courseName || '未命名历史课程'}
@@ -5370,7 +5720,7 @@ export default function CourseExplorer({
                               </span>
                               {dataset.id !== activeTermId && (
                                 <button
-                                  className="text-blue-700 underline underline-offset-2"
+                                  className="text-primary underline underline-offset-2"
                                   onClick={() => setActiveTermId(dataset.id)}
                                   type="button"
                                 >
@@ -5727,6 +6077,22 @@ export default function CourseExplorer({
         >
           <CalendarDays aria-hidden="true" />
           <span>我的课表</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === 'notice'}
+          onClick={() => setView('notice')}
+        >
+          <Info aria-hidden="true" />
+          <span>须知</span>
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === 'data'}
+          onClick={() => setView('data')}
+        >
+          <RefreshCw aria-hidden="true" />
+          <span>数据</span>
         </button>
       </div>
       <Sheet open={mobilePlanOpen} onOpenChange={setMobilePlanOpen}>
@@ -6312,7 +6678,7 @@ export default function CourseExplorer({
               <SheetHeader className="border-b border-slate-100 p-6 pr-14">
                 <div className="mb-2 flex flex-wrap gap-2">
                   <Badge
-                    className="bg-blue-50 text-blue-700"
+                    className="bg-accent text-primary"
                     variant="secondary"
                   >
                     {detailCourse.category}
@@ -6423,7 +6789,7 @@ export default function CourseExplorer({
                 </div>
                 <div>
                   <h3 className="mb-3 flex items-center gap-2 font-bold">
-                    <Clock3 className="size-4 text-blue-600" /> 上课安排
+                    <Clock3 className="size-4 text-primary" /> 上课安排
                   </h3>
                   <div className="space-y-2">
                     {detailCourse.schedules.length ? (

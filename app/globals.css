@@ -3,6 +3,7 @@
 @import 'shadcn/tailwind.css';
 @import './workspace-polish.css';
 @import './workspace-redesign.css';
+@import './workspace-academic.css';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -169,7 +170,7 @@ button {
   gap: 0.4rem;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.09);
+  background: var(--card);
   padding: 0.44rem 0.7rem;
   color: #e1eeeb;
   font-size: 0.78rem;
@@ -189,7 +190,7 @@ button {
   justify-content: space-between;
   border: 1px solid rgba(255, 255, 255, 0.92);
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--card);
   padding: 1.15rem;
   box-shadow: 0 16px 38px rgba(76, 101, 91, 0.1);
   backdrop-filter: blur(12px);
@@ -301,15 +302,15 @@ button {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.3rem;
-  border: 1px solid #d7e6f4;
+  border: 1px solid var(--accent);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--card);
   padding: 0.3rem 0.4rem;
 }
 
 .english-status-compact-title {
   padding: 0 0.28rem 0 0.15rem;
-  color: #496b83;
+  color: var(--muted-foreground);
   font-size: 0.75rem;
   font-weight: 700;
   white-space: nowrap;
@@ -324,7 +325,7 @@ button {
   border-radius: 9px;
   background: #f7fbf9;
   padding: 0.28rem 0.55rem;
-  color: #607487;
+  color: var(--muted-foreground);
   font-size: 0.72rem;
   font-weight: 650;
   cursor: pointer;
@@ -353,9 +354,9 @@ button {
 }
 
 .english-status-badge-not-qualified {
-  border-color: #cfe2f2;
+  border-color: var(--accent);
   background: #f0f7fc;
-  color: #346480;
+  color: var(--primary);
 }
 
 .english-status-badge-approved {
@@ -425,7 +426,7 @@ button {
 .english-status-banner-credit {
   flex: 0 0 auto;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--card);
   padding: 0.36rem 0.58rem;
   font-size: 0.72rem;
   font-weight: 800;
@@ -489,13 +490,13 @@ button {
   height: 2.25rem;
   border-radius: 0.65rem;
   border-color: #e2e8f0;
-  color: #64748b;
+  color: var(--muted-foreground);
 }
 
 .filter-chip-active {
   border-color: #8db7f1;
-  background: #eff6ff;
-  color: #1d4ed8;
+  background: var(--accent);
+  color: var(--primary);
 }
 
 .view-tab {
@@ -506,7 +507,7 @@ button {
   gap: 0.4rem;
   border-radius: 0.6rem;
   padding: 0 0.85rem;
-  color: #64748b;
+  color: var(--muted-foreground);
   font-size: 0.84rem;
   font-weight: 600;
   transition: 160ms ease;
@@ -517,8 +518,8 @@ button {
 }
 
 .view-tab-active {
-  background: white;
-  color: #1d4ed8;
+  background: var(--card);
+  color: var(--primary);
   box-shadow: 0 3px 12px rgba(30, 64, 175, 0.09);
 }
 
@@ -592,7 +593,7 @@ button {
 .conflict-row {
   display: grid;
   gap: 0.45rem;
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--card);
   padding: 0.8rem 1rem;
 }
 
@@ -694,7 +695,7 @@ button {
   gap: 0.12rem;
   border: 1px solid #f5b9c2;
   border-radius: 10px;
-  background: white;
+  background: var(--card);
   padding: 0.45rem 0.6rem;
   color: #9f1239;
   font-size: 0.69rem;
@@ -715,9 +716,9 @@ button {
 
 .course-card {
   min-width: 0;
-  border: 1px solid #e4eaf1;
+  border: 1px solid var(--border);
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--card);
   padding: 1.1rem;
   box-shadow: 0 8px 28px rgba(20, 48, 88, 0.045);
   transition:
@@ -754,14 +755,14 @@ button {
   place-items: center;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
-  background: #fff;
-  color: #94a3b8;
+  background: var(--card);
+  color: var(--muted-foreground);
   transition: 150ms ease;
 }
 
 .star-button:hover {
   border-color: #9bbce8;
-  color: #2563eb;
+  color: var(--primary);
 }
 
 .star-button svg {
@@ -796,7 +797,7 @@ button {
 
 .info-pair strong {
   overflow: hidden;
-  color: #334155;
+  color: var(--foreground);
   font-size: 0.86rem;
   font-weight: 650;
   text-overflow: ellipsis;
@@ -806,7 +807,7 @@ button {
 .info-pair small {
   overflow: hidden;
   margin-top: 0.1rem;
-  color: #94a3b8;
+  color: var(--muted-foreground);
   font-size: 0.73rem;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -878,7 +879,7 @@ button {
   gap: 0.75rem;
   border: 1px dashed #cbd5e1;
   border-radius: 22px;
-  background: rgba(255, 255, 255, 0.72);
+  background: var(--card);
   padding: 2rem;
   text-align: center;
 }
@@ -895,7 +896,7 @@ button {
 }
 
 .empty-state p {
-  color: #64748b;
+  color: var(--muted-foreground);
   font-size: 0.87rem;
 }
 
@@ -981,7 +982,7 @@ button {
   gap: 0.28rem;
   border: 1px solid #e3e9e5;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--card);
   padding: 0.8rem 0.9rem;
 }
 
@@ -1008,7 +1009,7 @@ button {
   gap: 0.8rem;
   border: 1px solid #e2e8e4;
   border-radius: 16px;
-  background: white;
+  background: var(--card);
   padding: 1rem;
   box-shadow: 0 7px 22px rgba(43, 77, 67, 0.04);
 }
@@ -1083,7 +1084,7 @@ button {
 }
 
 .source-compare-note {
-  border: 1px solid #dce4ee;
+  border: 1px solid var(--border);
   background: #f6f8fb;
   color: #687687;
 }
@@ -1188,7 +1189,7 @@ button {
   gap: 0.7rem;
   border: 1px solid #e1e8e5;
   border-radius: 16px;
-  background: white;
+  background: var(--card);
   padding: 0.9rem;
   box-shadow: 0 6px 18px rgba(43, 77, 67, 0.035);
 }
@@ -1220,7 +1221,7 @@ button {
 
 .checkup-card[data-status='info'] .checkup-card-icon {
   background: #e8f1fb;
-  color: #4777a8;
+  color: var(--primary);
 }
 
 .checkup-card-icon svg {
@@ -1244,7 +1245,7 @@ button {
 }
 
 .checkup-card[data-status='info'] > div:last-child > span {
-  color: #4777a8;
+  color: var(--primary);
 }
 
 .checkup-card h3 {
@@ -1271,7 +1272,7 @@ button {
   overflow: hidden;
   border: 1px solid #dfe7e3;
   border-radius: 18px;
-  background: white;
+  background: var(--card);
 }
 
 .designation-panel-head {
@@ -1335,7 +1336,7 @@ button {
 }
 
 .designation-row > button:hover strong {
-  color: #1d4ed8;
+  color: var(--primary);
 }
 
 .designation-row > button span {
@@ -1398,7 +1399,7 @@ button {
 .notice-card {
   border: 1px solid #dfe7e3;
   border-radius: 18px;
-  background: white;
+  background: var(--card);
   padding: 1.05rem;
   box-shadow: 0 7px 22px rgba(43, 77, 67, 0.04);
 }
@@ -1451,9 +1452,9 @@ button {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 0.85rem;
   margin-top: 1rem;
-  border: 1px solid #d7e2ea;
+  border: 1px solid var(--border);
   border-radius: 18px;
-  background: #f7fafc;
+  background: var(--muted);
   padding: 1rem 1.1rem;
   color: #5f6f7e;
 }
@@ -1556,9 +1557,9 @@ button {
 .exam-card {
   overflow: hidden;
   border: 1px solid #e2e8e4;
-  border-top: 4px solid #94a3b8;
+  border-top: 4px solid var(--muted-foreground);
   border-radius: 17px;
-  background: white;
+  background: var(--card);
   padding: 1rem;
   box-shadow: 0 8px 24px rgba(44, 72, 64, 0.04);
 }
@@ -1651,7 +1652,7 @@ button {
   overflow: hidden;
   border: 1px solid #e1e7e3;
   border-radius: 18px;
-  background: white;
+  background: var(--card);
   box-shadow: 0 9px 28px rgba(46, 74, 65, 0.045);
 }
 
@@ -1717,7 +1718,7 @@ button {
   grid-column: 1 / -1;
   font-size: 1rem;
   font-weight: 700;
-  color: #172b46;
+  color: var(--foreground);
 }
 .guide-course-workspace-head {
   display: flex;
@@ -1727,14 +1728,14 @@ button {
   gap: 0.75rem;
   margin-bottom: 1rem;
 }
-.guide-course-workspace-head h3 { font-size: 1.125rem; font-weight: 700; color: #172b46; }
+.guide-course-workspace-head h3 { font-size: 1.125rem; font-weight: 700; color: var(--foreground); }
 .guide-course-workspace-head p,
-.guide-course-workspace-footer p { margin-top: 0.35rem; font-size: 0.875rem; line-height: 1.7; color: #526781; }
+.guide-course-workspace-footer p { margin-top: 0.35rem; font-size: 0.875rem; line-height: 1.7; color: var(--muted-foreground); }
 .merged-course-library { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .merged-course-library .program-course-group { min-width: 0; align-self: start; }
 .merged-course-library .program-course-group-title { align-items: flex-start; gap: 0.75rem; padding: 1rem; background: #f2f6fc; }
 .merged-course-library .program-course-group-title h3 { font-size: 1rem; }
-.merged-course-library .program-course-group-title p { font-size: 0.875rem; line-height: 1.6; color: #526781; }
+.merged-course-library .program-course-group-title p { font-size: 0.875rem; line-height: 1.6; color: var(--muted-foreground); }
 .merged-course-library .program-course-group-title [data-slot='badge'] { flex-shrink: 0; }
 .merged-course-library .program-course-row {
   display: grid;
@@ -1743,22 +1744,22 @@ button {
   padding: 1rem;
   align-items: center;
 }
-.merged-course-library .program-course-row-selected { background: #f7faff; box-shadow: inset 3px 0 #234c89; }
-.merged-course-library .program-course-row > button:first-child strong { font-size: 1rem; line-height: 1.6; color: #172b46; }
-.merged-course-library .program-course-row > button:first-child span { font-size: 0.875rem; color: #60728b; line-height: 1.6; overflow-wrap: anywhere; white-space: normal; }
-.merged-course-library .program-course-row > button:first-child .program-course-selected-label { display: inline-block; margin-left: 0.5rem; padding: 0.05rem 0.4rem; border-radius: 0.3rem; font-size: 0.8125rem; font-weight: 500; color: #234c89; background: #e5edf9; }
-.merged-course-library .program-course-row > button:first-child .program-course-requirement { color: #234c89; }
+.merged-course-library .program-course-row-selected { background: var(--muted); box-shadow: inset 3px 0 var(--primary); }
+.merged-course-library .program-course-row > button:first-child strong { font-size: 1rem; line-height: 1.6; color: var(--foreground); }
+.merged-course-library .program-course-row > button:first-child span { font-size: 0.875rem; color: var(--muted-foreground); line-height: 1.6; overflow-wrap: anywhere; white-space: normal; }
+.merged-course-library .program-course-row > button:first-child .program-course-selected-label { display: inline-block; margin-left: 0.5rem; padding: 0.05rem 0.4rem; border-radius: 0.3rem; font-size: 0.8125rem; font-weight: 500; color: var(--primary); background: #e5edf9; }
+.merged-course-library .program-course-row > button:first-child .program-course-requirement { color: var(--primary); }
 .program-course-actions { display: flex; align-items: center; gap: 0.5rem; }
 .program-course-designation { width: 8.5rem; }
 .merged-course-library .program-select { min-height: 2.75rem; font-size: 0.875rem; }
 .merged-course-library .program-select[aria-pressed='false'] { color: white; }
-.merged-course-library .program-select[aria-pressed='true'] { color: #526781; }
-.program-course-eligibility { grid-column: 1 / -1; margin: 0; font-size: 0.875rem; line-height: 1.6; color: #60728b; }
+.merged-course-library .program-select[aria-pressed='true'] { color: var(--muted-foreground); }
+.program-course-eligibility { grid-column: 1 / -1; margin: 0; font-size: 0.875rem; line-height: 1.6; color: var(--muted-foreground); }
 .merged-course-library .program-course-footnote,
-.merged-course-library .program-course-empty { font-size: 0.875rem; line-height: 1.7; color: #60728b; }
+.merged-course-library .program-course-empty { font-size: 0.875rem; line-height: 1.7; color: var(--muted-foreground); }
 .guide-course-workspace-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-top: 1rem; }
 .guide-course-workspace-footer p { flex: 1 1 20rem; }
-.merged-course-library button:focus-visible { outline: 2px solid #234c89; outline-offset: 3px; }
+.merged-course-library button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 @media (min-width: 1400px) {
   .merged-course-library { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .merged-course-library .program-course-other { grid-column: 1 / -1; }
@@ -1777,7 +1778,7 @@ button {
 .data-management-card {
   border: 1px solid #dfe7e3;
   border-radius: 18px;
-  background: #fff;
+  background: var(--card);
   padding: 1rem;
   box-shadow: 0 8px 24px rgba(44, 72, 64, 0.035);
 }
@@ -1966,7 +1967,7 @@ button {
   gap: 0.65rem;
   border: 1px solid #e0e9e4;
   border-radius: 12px;
-  background: #fff;
+  background: var(--card);
   padding: 0.65rem;
 }
 
@@ -2086,7 +2087,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 0.8rem;
-  background: white;
+  background: var(--card);
   padding: 0.78rem 1rem;
 }
 
@@ -2132,7 +2133,7 @@ button {
 }
 
 .program-course-empty {
-  background: white;
+  background: var(--card);
   padding: 1.4rem 1rem;
   color: #8b9994;
   font-size: 0.75rem;
@@ -2161,7 +2162,7 @@ button {
 .timetable-day,
 .timetable-period,
 .timetable-cell {
-  background: white;
+  background: var(--card);
 }
 
 .timetable-corner {
@@ -2169,14 +2170,14 @@ button {
   grid-column: 1;
   grid-row: 1;
   place-items: center;
-  color: #94a3b8;
+  color: var(--muted-foreground);
   font-size: 0.72rem;
 }
 
 .timetable-day {
   display: grid;
   place-items: center;
-  color: #334155;
+  color: var(--foreground);
   font-size: 0.82rem;
   font-weight: 700;
 }
@@ -2186,7 +2187,7 @@ button {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #94a3b8;
+  color: var(--muted-foreground);
 }
 
 .timetable-period strong {
@@ -2253,14 +2254,14 @@ button {
 .detail-field span {
   display: block;
   margin-bottom: 0.25rem;
-  color: #94a3b8;
+  color: var(--muted-foreground);
   font-size: 0.73rem;
 }
 
 .detail-field strong {
   display: block;
   overflow-wrap: anywhere;
-  color: #334155;
+  color: var(--foreground);
   font-size: 0.86rem;
 }
 
@@ -2280,13 +2281,13 @@ button {
 }
 
 .schedule-detail strong {
-  color: #334155;
+  color: var(--foreground);
   font-size: 0.86rem;
 }
 
 .schedule-detail span {
   margin-top: 0.12rem;
-  color: #94a3b8;
+  color: var(--muted-foreground);
   font-size: 0.72rem;
 }
 
@@ -2519,7 +2520,7 @@ button {
 /* Course workspace: compact navigation, a readable catalogue and a live plan. */
 .course-app {
   min-height: 100vh;
-  color: #172b46;
+  color: var(--foreground);
 }
 .app-shell {
   width: min(100% - 3rem, 1380px);
@@ -2546,7 +2547,7 @@ button {
   height: 3rem;
   flex-shrink: 0;
   border-radius: 0.8rem;
-  background: #234c89;
+  background: var(--primary);
   color: white;
 }
 .app-monogram svg {
@@ -2556,13 +2557,13 @@ button {
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: #234c89;
+  color: var(--primary);
 }
 .app-wordmark span {
   margin-left: 0.6rem;
   font-weight: 500;
   letter-spacing: 0;
-  color: #64748b;
+  color: var(--muted-foreground);
 }
 .app-identity h1 {
   margin: 0.1rem 0 0;
@@ -2574,18 +2575,18 @@ button {
 .header-context select {
   max-width: 23rem;
   height: 2.75rem;
-  background: white;
+  background: var(--card);
 }
 .header-context > button {
   height: 2.75rem;
-  background: white;
+  background: var(--card);
 }
 .context-caption {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
   padding-bottom: 1rem;
-  color: #64748b;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
 .workspace-tabs {
@@ -2597,7 +2598,7 @@ button {
   z-index: 25;
   margin: 0 -0.2rem;
   padding: 0.2rem 0.2rem 0;
-  background: #f4f6fa;
+  background: var(--background);
 }
 .workspace-tab-list {
   display: flex;
@@ -2606,12 +2607,12 @@ button {
   justify-content: flex-start;
   gap: 0.2rem;
   padding: 0.35rem;
-  border: 1px solid #dce3ed;
+  border: 1px solid var(--border);
   border-radius: 0.85rem;
-  background: #fff;
+  background: var(--card);
   overflow-x: auto;
   scrollbar-width: thin;
-  box-shadow: 0 2px 4px #17315c04;
+  box-shadow: 0 2px 4px var(--foreground)04;
 }
 .workspace-tab {
   flex: 1 0 auto;
@@ -2624,7 +2625,7 @@ button {
   transition: background 120ms;
 }
 .workspace-tab[data-active] {
-  color: #234c89;
+  color: var(--primary);
   background: #eaf0fa;
   box-shadow: none;
   border-color: transparent;
@@ -2663,7 +2664,7 @@ button {
 }
 .section-heading h2 {
   font-size: 1.35rem;
-  color: #172b46;
+  color: var(--foreground);
   letter-spacing: -0.02em;
 }
 .section-description {
@@ -2687,9 +2688,9 @@ button {
 .catalog-filters {
   padding: 1rem;
   margin-bottom: 1.1rem;
-  border: 1px solid #dce3ed;
+  border: 1px solid var(--border);
   border-radius: 0.85rem;
-  background: white;
+  background: var(--card);
 }
 .search-row {
   display: flex;
@@ -2726,7 +2727,7 @@ button {
   right: 0.2rem;
   min-width: 2.5rem;
   min-height: 2.5rem;
-  color: #64748b;
+  color: var(--muted-foreground);
 }
 .search-field > button svg {
   width: 1rem;
@@ -2769,8 +2770,8 @@ button {
   font-weight: 600;
 }
 .catalog-scope button[aria-pressed='true'] {
-  color: #234c89;
-  background: #edf2fa;
+  color: var(--primary);
+  background: var(--accent);
 }
 .catalog-scope b {
   margin-left: 0.25rem;
@@ -2789,7 +2790,7 @@ button {
 .settings-english input {
   width: 1.1rem;
   height: 1.1rem;
-  accent-color: #234c89;
+  accent-color: var(--primary);
 }
 .active-filters {
   display: flex;
@@ -2846,12 +2847,12 @@ button {
   padding: 0.4rem 0.85rem;
   border-radius: 0.45rem;
   font-size: 0.875rem;
-  color: #526781;
+  color: var(--muted-foreground);
 }
 .catalog-density button[aria-pressed='true'] {
-  color: #234c89;
-  background: #fff;
-  box-shadow: 0 1px 4px #17315c12;
+  color: var(--primary);
+  background: var(--card);
+  box-shadow: 0 1px 4px var(--foreground)12;
   font-weight: 650;
 }
 .catalog-plan-strip {
@@ -2863,12 +2864,12 @@ button {
   background: #eaf0fa;
   border: 1px solid #d7e2f3;
   border-radius: 0.85rem;
-  color: #234c89;
+  color: var(--primary);
 }
 .catalog-plan-strip > svg { width: 1.4rem; flex-shrink: 0; }
 .catalog-plan-strip > div { flex: 1; min-width: 0; }
 .catalog-plan-strip strong { display: block; font-size: 1rem; }
-.catalog-plan-strip span { display: block; margin-top: 0.3rem; font-size: 0.875rem; color: #526781; }
+.catalog-plan-strip span { display: block; margin-top: 0.3rem; font-size: 0.875rem; color: var(--muted-foreground); }
 .catalog-plan-strip button { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; font-size: 0.875rem; }
 .catalog-plan-strip button svg { width: 1rem; }
 .catalog-compact .course-extra span:not(:first-child),
@@ -2878,7 +2879,7 @@ button {
 .catalog-compact .course-time-block { margin-bottom: 0.7rem; background: #f0f4fa; }
 .catalog-compact .course-card-footer { border-top: 1px solid #edf1f7; padding-top: 0.75rem; }
 .catalog-density button:focus-visible,
-.catalog-plan-strip button:focus-visible { outline: 2px solid #234c89; outline-offset: 3px; }
+.catalog-plan-strip button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 @media (max-width: 640px) {
   .catalog-plan-strip { flex-wrap: wrap; }
   .catalog-plan-strip > div { flex-basis: calc(100% - 3rem); }
@@ -2889,17 +2890,17 @@ button {
   flex-direction: column;
   padding: 1.1rem;
   border-radius: 0.85rem;
-  box-shadow: 0 2px 4px #17315c03;
-  background: white;
+  box-shadow: 0 2px 4px var(--foreground)03;
+  background: var(--card);
 }
 .catalog-grid .course-card:hover {
   transform: none;
   border-color: #aebfd8;
-  box-shadow: 0 4px 14px #17315c09;
+  box-shadow: 0 4px 14px var(--foreground)09;
 }
 .catalog-grid .course-card-selected {
-  border-color: #7f9fc9;
-  box-shadow: inset 3px 0 #234c89;
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 var(--primary);
 }
 .catalog-grid .course-card-conflict {
   border-color: #eca7b0;
@@ -2923,7 +2924,7 @@ button {
   overflow-wrap: anywhere;
 }
 .course-title:hover {
-  color: #234c89;
+  color: var(--primary);
   text-decoration: underline;
   text-underline-offset: 0.2rem;
 }
@@ -2932,7 +2933,7 @@ button {
   align-items: baseline;
   flex-shrink: 0;
   gap: 0.3rem;
-  color: #234c89;
+  color: var(--primary);
 }
 .course-credit strong {
   font-size: 1.4rem;
@@ -3017,7 +3018,7 @@ button {
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  color: #526781;
+  color: var(--muted-foreground);
   font-size: 0.875rem;
 }
 .course-detail-link svg {
@@ -3031,9 +3032,9 @@ button {
   top: 5rem;
   margin-top: 1.5rem;
   padding: 1.15rem;
-  border: 1px solid #dce3ed;
+  border: 1px solid var(--border);
   border-radius: 0.85rem;
-  background: white;
+  background: var(--card);
   max-height: calc(100dvh - 6.5rem);
   overflow-y: auto;
   scrollbar-width: thin;
@@ -3049,7 +3050,7 @@ button {
 .local-save-state {
   font-size: 0.75rem;
   font-weight: 400;
-  color: #64748b;
+  color: var(--muted-foreground);
 }
 .selection-numbers {
   display: grid;
@@ -3072,7 +3073,7 @@ button {
 }
 .selection-numbers strong {
   font-size: 2.25rem;
-  color: #234c89;
+  color: var(--primary);
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
@@ -3154,7 +3155,7 @@ button {
   justify-content: space-between;
   align-items: center;
   padding-top: 0.85rem;
-  border-top: 1px solid #e8edf4;
+  border-top: 1px solid var(--muted);
   font-size: 0.8125rem;
 }
 .selection-list-heading h3 {
@@ -3162,7 +3163,7 @@ button {
 }
 .selection-list-heading > button {
   min-height: 2.5rem;
-  color: #234c89;
+  color: var(--primary);
 }
 .selection-list {
   max-height: 13.5rem;
@@ -3191,7 +3192,7 @@ button {
   display: block;
   margin-top: 0.2rem;
   font-size: 0.75rem;
-  color: #6b7b91;
+  color: var(--muted-foreground);
 }
 .selection-list > div > button:last-child {
   display: grid;
@@ -3243,7 +3244,7 @@ button {
 }
 .export-hint {
   margin-top: 0.5rem;
-  color: #6b7b91;
+  color: var(--muted-foreground);
   font-size: 0.75rem;
   text-align: center;
 }
@@ -3255,7 +3256,7 @@ button {
   width: 100%;
   min-height: 2.75rem;
   margin-top: 0.6rem;
-  color: #234c89;
+  color: var(--primary);
   font-size: 0.8125rem;
 }
 .recommendation-link svg {
@@ -3427,15 +3428,15 @@ button {
   padding: 0.65rem 0.8rem;
   border: 1px solid #cfd9e8;
   border-radius: 0.6rem;
-  background: #fff;
+  background: var(--card);
   color: #193c70;
   text-align: left;
   cursor: pointer;
 }
 .program-plan-picker-trigger:hover,
 .program-plan-picker-trigger[aria-expanded='true'] {
-  border-color: #7f9fc9;
-  background: #f7faff;
+  border-color: var(--primary);
+  background: var(--muted);
 }
 .program-plan-picker-trigger-content {
   display: flex;
@@ -3452,7 +3453,7 @@ button {
 }
 .program-plan-picker-trigger-content small {
   overflow: hidden;
-  color: #61718a;
+  color: var(--muted-foreground);
   font-size: 0.75rem;
   font-weight: 500;
   text-overflow: ellipsis;
@@ -3462,7 +3463,7 @@ button {
 .program-plan-picker-group-toggle > svg {
   flex-shrink: 0;
   width: 1rem;
-  color: #61718a;
+  color: var(--muted-foreground);
   transition: transform 160ms ease;
 }
 .program-plan-picker-trigger > svg.is-open,
@@ -3479,14 +3480,14 @@ button {
   overflow-y: auto;
   border: 1px solid #d7e0ec;
   border-radius: 0.7rem;
-  background: #fff;
+  background: var(--card);
   box-shadow: 0 12px 28px rgb(23 55 99 / 10%);
 }
 .program-plan-picker-hint {
   margin: 0 0 0.25rem;
   padding: 0.35rem 0.45rem 0.55rem;
   border-bottom: 1px solid #edf1f6;
-  color: #61718a;
+  color: var(--muted-foreground);
   font-size: 0.75rem;
   font-weight: 500;
   line-height: 1.55;
@@ -3524,7 +3525,7 @@ button {
 }
 .program-plan-picker-count {
   margin-left: auto;
-  color: #8492a6;
+  color: var(--muted-foreground);
   font-size: 0.6875rem;
   font-weight: 500;
   white-space: nowrap;
@@ -3563,7 +3564,7 @@ button {
 .program-plan-picker-empty {
   margin: 0;
   padding: 0.5rem 0.6rem;
-  color: #8492a6;
+  color: var(--muted-foreground);
   font-size: 0.75rem;
   line-height: 1.55;
 }
@@ -3584,13 +3585,13 @@ button {
 .settings-english small {
   display: block;
   margin-top: 0.3rem;
-  color: #64748b;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
 .settings-explanation {
   font-size: 0.8125rem;
   line-height: 1.7;
-  color: #61718a;
+  color: var(--muted-foreground);
 }
 
 .settings-qualification legend {
@@ -3605,22 +3606,22 @@ button {
   gap: 0.75rem;
   min-height: 3.75rem;
   padding: 0.75rem;
-  border: 1px solid #dce3ed;
+  border: 1px solid var(--border);
   border-radius: 0.6rem;
   font-size: 0.875rem;
   cursor: pointer;
 }
 
 .settings-qualification-option:has([data-checked]) {
-  border-color: #7f9fc9;
-  background: #edf2fa;
+  border-color: var(--primary);
+  background: var(--accent);
 }
 
 .settings-qualification-option small {
   display: block;
   margin-top: 0.15rem;
   font-size: 0.8125rem;
-  color: #64748b;
+  color: var(--muted-foreground);
 }
 [data-slot='dialog-content'],
 [data-slot='alert-dialog-content'] {
@@ -3642,8 +3643,8 @@ button {
   top: -5rem;
   z-index: 100;
   padding: 0.7rem 1rem;
-  background: white;
-  border: 2px solid #234c89;
+  background: var(--card);
+  border: 2px solid var(--primary);
   border-radius: 0.5rem;
 }
 .skip-link:focus {
@@ -3729,12 +3730,12 @@ button {
   }
   .mobile-selection-bar > button:first-child svg {
     width: 1.15rem;
-    color: #234c89;
+    color: var(--primary);
   }
   .mobile-selection-bar strong {
     display: block;
     font-size: 1rem;
-    color: #234c89;
+    color: var(--primary);
   }
   .selection-toast {
     bottom: calc(5.5rem + env(safe-area-inset-bottom));
@@ -3866,15 +3867,15 @@ button {
   font-size: 0.875rem;
   line-height: 1;
   white-space: nowrap;
-  color: #234c89;
-  box-shadow: 0 1px 2px #17315c04;
+  color: var(--primary);
+  box-shadow: 0 1px 2px var(--foreground)04;
   transition:
     border-color 150ms,
     background-color 150ms;
 }
 .header-context > .header-selection:hover {
   border-color: #8ba9d0;
-  background: #edf2fa;
+  background: var(--accent);
 }
 .header-selection svg {
   width: 1rem;
@@ -3887,7 +3888,7 @@ button {
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 0.4rem;
-  background: #edf2fa;
+  background: var(--accent);
 }
 .header-selection-metric {
   display: inline-flex;
@@ -3896,7 +3897,7 @@ button {
   color: #596e89;
 }
 .header-selection-metric strong {
-  color: #234c89;
+  color: var(--primary);
   font-size: 1.125rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
@@ -3904,7 +3905,7 @@ button {
 .header-selection-divider {
   width: 1px;
   height: 1.15rem;
-  background: #dce3ed;
+  background: var(--border);
 }
 .header-selection .header-selection-arrow {
   width: 0.875rem;
@@ -3934,18 +3935,18 @@ button {
 /* Programme requirements follow the same blue-and-white workspace hierarchy. */
 .program-credit-overview { padding: 1rem 1.4rem; background: #f4f7fc; }
 .program-credit-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.6rem 1rem; }
-.program-credit-total > span { font-size: 0.875rem; color: #526781; }
-.program-credit-total strong { color: #234c89; font-size: 2rem; font-variant-numeric: tabular-nums; }
-.program-credit-total small { color: #526781; font-size: 1rem; font-weight: 500; }
-.program-credit-sources { display: flex; flex-wrap: wrap; gap: 0.35rem 1.2rem; margin-top: 0.4rem; color: #60728b; font-size: 0.875rem; }
+.program-credit-total > span { font-size: 0.875rem; color: var(--muted-foreground); }
+.program-credit-total strong { color: var(--primary); font-size: 2rem; font-variant-numeric: tabular-nums; }
+.program-credit-total small { color: var(--muted-foreground); font-size: 1rem; font-weight: 500; }
+.program-credit-sources { display: flex; flex-wrap: wrap; gap: 0.35rem 1.2rem; margin-top: 0.4rem; color: var(--muted-foreground); font-size: 0.875rem; }
 .guide-plan-summary .guide-progress { padding: 1rem 1.4rem; }
-.guide-plan-summary .guide-progress h3 small { margin-left: 0.5rem; font-size: 0.875rem; font-weight: 400; color: #60728b; }
-.guide-plan-summary .guide-progress .requirement-item { padding: 0.75rem; background: #fff; }
-.guide-detail-rules { border: 1px solid #dce3ed; border-radius: 0.85rem; background: white; overflow: hidden; }
-.guide-detail-rules-trigger { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 3rem; padding: 0.8rem 1rem; font-size: 0.875rem; color: #526781; text-align: left; }
+.guide-plan-summary .guide-progress h3 small { margin-left: 0.5rem; font-size: 0.875rem; font-weight: 400; color: var(--muted-foreground); }
+.guide-plan-summary .guide-progress .requirement-item { padding: 0.75rem; background: var(--card); }
+.guide-detail-rules { border: 1px solid var(--border); border-radius: 0.85rem; background: var(--card); overflow: hidden; }
+.guide-detail-rules-trigger { display: flex; width: 100%; align-items: center; justify-content: space-between; min-height: 3rem; padding: 0.8rem 1rem; font-size: 0.875rem; color: var(--muted-foreground); text-align: left; }
 .guide-detail-rules-trigger > svg { width: 1rem; transition: transform 150ms ease; }
 .guide-detail-rules-trigger[aria-expanded='true'] > svg { transform: rotate(180deg); }
-.guide-detail-rules-text { padding: 0 1rem; color: #60728b; font-size: 0.875rem; line-height: 1.7; }
+.guide-detail-rules-text { padding: 0 1rem; color: var(--muted-foreground); font-size: 0.875rem; line-height: 1.7; }
 .guide-detail-rules .guide-source { margin: 0.75rem 1rem 1rem; font-size: 0.875rem; }
 .guide-page .degree-rule-card { padding: 1rem; }
 .guide-page .degree-rule-minimum { margin-block: 0.65rem; padding: 0.6rem 0.75rem; }
@@ -3954,9 +3955,9 @@ button {
   .program-credit-overview, .guide-plan-summary .guide-progress { padding: 1rem; }
 }
 .guide-plan-summary {
-  border: 1px solid #dce3ed;
+  border: 1px solid var(--border);
   border-radius: 0.85rem;
-  background: white;
+  background: var(--card);
   overflow: hidden;
 }
 .program-summary-header {
@@ -3965,18 +3966,18 @@ button {
   justify-content: space-between;
   gap: 1rem;
   padding: 1.2rem 1.4rem;
-  border-bottom: 1px solid #e8edf4;
+  border-bottom: 1px solid var(--muted);
 }
 .program-summary-header h2 {
   margin-top: 0.45rem;
   font-size: 1.4rem;
   font-weight: 750;
-  color: #172b46;
+  color: var(--foreground);
 }
 .program-summary-header p {
   margin-top: 0.2rem;
   font-size: 0.8125rem;
-  color: #64748b;
+  color: var(--muted-foreground);
 }
 .program-summary-header button {
   min-height: 2.75rem;
@@ -3994,15 +3995,15 @@ button {
   gap: 0.6rem;
 }
 .program-summary-totals > div + div {
-  border-left: 1px solid #dce3ed;
+  border-left: 1px solid var(--border);
   padding-left: 1.5rem;
 }
 .program-summary-totals span {
-  color: #526781;
+  color: var(--muted-foreground);
   font-size: 0.875rem;
 }
 .program-summary-totals strong {
-  color: #234c89;
+  color: var(--primary);
   font-size: 2rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
@@ -4019,7 +4020,7 @@ button {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
   padding: 1.1rem 1.4rem;
-  border-top: 1px solid #e8edf4;
+  border-top: 1px solid var(--muted);
 }
 .program-summary-breakdown > * {
   display: flex;
@@ -4027,14 +4028,14 @@ button {
   gap: 0.35rem;
 }
 .program-summary-breakdown span {
-  color: #64748b;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
 .program-summary-breakdown strong {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #234c89;
+  color: var(--primary);
   font-size: 1rem;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
@@ -4051,9 +4052,9 @@ button {
   align-items: center;
   gap: 0.7rem;
   padding: 0.85rem 1.4rem;
-  border-top: 1px solid #e8edf4;
+  border-top: 1px solid var(--muted);
   background: #f8faff;
-  color: #526781;
+  color: var(--muted-foreground);
 }
 .program-summary-exemption > svg {
   width: 1.1rem;
@@ -4075,12 +4076,12 @@ button {
 .program-summary-exemption button {
   flex-shrink: 0;
   min-height: 2.75rem;
-  color: #234c89;
+  color: var(--primary);
   font-size: 0.875rem;
 }
 .program-summary-note {
   padding: 0.75rem 1.4rem;
-  color: #6b7b91;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
   line-height: 1.7;
 }
@@ -4090,13 +4091,13 @@ button {
 }
 .guide-progress > h3,
 .guide-coverage > h3 {
-  color: #172b46;
+  color: var(--foreground);
   font-size: 1.0625rem;
   font-weight: 700;
   margin-bottom: 0.5rem;
 }
 .guide-progress > .section-description {
-  color: #64748b;
+  color: var(--muted-foreground);
   font-size: 0.875rem;
   font-weight: 400;
 }
@@ -4105,17 +4106,17 @@ button {
   gap: 0.75rem;
 }
 .guide-progress .requirement-item {
-  border-color: #dce3ed;
+  border-color: var(--border);
   border-radius: 0.7rem;
-  background: white;
+  background: var(--card);
   padding: 1rem;
 }
 .guide-progress .requirement-item span {
-  color: #60728b;
+  color: var(--muted-foreground);
   font-size: 0.875rem;
 }
 .guide-progress .requirement-item strong {
-  color: #234c89;
+  color: var(--primary);
   font-size: 1.125rem;
   font-variant-numeric: tabular-nums;
 }
@@ -4128,7 +4129,7 @@ button {
 .degree-rule-card {
   border: 1px solid #cddbee;
   border-radius: 0.85rem;
-  background: white;
+  background: var(--card);
   padding: 1.2rem;
 }
 .degree-rule-heading {
@@ -4141,7 +4142,7 @@ button {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  color: #234c89;
+  color: var(--primary);
   font-size: 1rem;
   font-weight: 700;
 }
@@ -4167,8 +4168,8 @@ button {
   margin-block: 1rem;
   padding: 0.8rem 1rem;
   border-radius: 0.6rem;
-  background: #edf2fa;
-  color: #234c89;
+  background: var(--accent);
+  color: var(--primary);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -4188,15 +4189,15 @@ button {
   justify-content: space-between;
   gap: 0.5rem;
   font-size: 0.875rem;
-  color: #526781;
+  color: var(--muted-foreground);
 }
 .degree-rule-status b {
-  color: #234c89;
+  color: var(--primary);
   font-size: 1rem;
 }
 .degree-rule-context {
   margin-top: 0.65rem;
-  color: #6b7b91;
+  color: var(--muted-foreground);
   font-size: 0.8125rem;
 }
 .degree-rule-note {
@@ -4206,7 +4207,7 @@ button {
   justify-content: space-between;
   gap: 0.5rem;
   margin-top: 0.7rem;
-  color: #60728b;
+  color: var(--muted-foreground);
   font-size: 0.875rem;
   line-height: 1.7;
 }
@@ -4215,7 +4216,7 @@ button {
   align-items: center;
   gap: 0.3rem;
   min-height: 2.75rem;
-  color: #234c89;
+  color: var(--primary);
 }
 .degree-rule-note svg {
   width: 1rem;
@@ -4226,13 +4227,13 @@ button {
 .guide-page .designation-panel,
 .guide-page .history-card,
 .guide-page .program-course-group {
-  border-color: #dce3ed;
+  border-color: var(--border);
   border-radius: 0.85rem;
   box-shadow: none;
 }
 .guide-page .designation-panel-head h3,
 .guide-page .program-course-group-title h3 {
-  color: #172b46;
+  color: var(--foreground);
 }
 .guide-page .history-card {
   min-width: 0;
@@ -4240,14 +4241,14 @@ button {
 }
 .guide-page .history-card-note {
   font-size: 0.875rem;
-  color: #60728b;
+  color: var(--muted-foreground);
 }
 .guide-records {
   align-items: start;
 }
 .guide-page .program-select-active {
-  color: #234c89;
-  background: #edf2fa;
+  color: var(--primary);
+  background: var(--accent);
   border-color: #a9bfdc;
 }
 @media (max-width: 700px) {
