@@ -165,6 +165,7 @@ import {
   createCatalogNavigation,
   catalogNavigationReducer,
   matchesPlanScope,
+  previewWeek,
   type CatalogBrowse,
 } from './catalog-navigation';
 
@@ -1246,7 +1247,13 @@ export default function CourseExplorer({
   } = catalogNavigation.current;
   const patchCatalog = (patch: Partial<CatalogBrowse>) =>
     dispatchCatalog({ type: 'patch', patch });
-  const setQuery = (query: string) => patchCatalog({ query });
+  function alignResults() {
+    requestAnimationFrame(() => {
+      const anchor = document.getElementById('results-start');
+      if (anchor && anchor.getBoundingClientRect().top < 0)
+        anchor.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  }
   const setCollege = (college: string) => patchCatalog({ college });
   const setSubject = (subject: string) => patchCatalog({ subject });
   const setCategory = (category: string) => patchCatalog({ category });
@@ -1386,6 +1393,12 @@ export default function CourseExplorer({
       new Date(termStartDate + 'T00:00:00').getTime() + 140 * 86400000;
   const isCurrentWeek = inTerm && week === currentWeek;
   const [peekId, setPeekId] = useState('');
+  function setQuery(query: string) {
+    setSelectionMessage('');
+    setPeekId('');
+    patchCatalog({ query });
+    alignResults();
+  }
   const [trialId, setTrialId] = useState('');
   const [detailCourse, setDetailCourse] = useState<Course | null>(null);
   const [historicalRecords, setHistoricalRecords] = useState<
@@ -2917,6 +2930,7 @@ export default function CourseExplorer({
       return;
     }
     if (sameCourse && !removing) {
+      if (workspaceMode === 'timetable') setPeekId('');
       commitReplacement(sameCourse.id, id);
       return;
     }
@@ -2946,6 +2960,7 @@ export default function CourseExplorer({
         ? current.filter((item) => item !== id)
         : [...current.filter((item) => item !== sameCourse?.id), id],
     );
+    if (!removing && workspaceMode === 'timetable') setPeekId('');
     setSelectionMessage(
       removing
         ? '已移除「' + course.name + '」'
@@ -3014,6 +3029,7 @@ export default function CourseExplorer({
   }
 
   function setView(nextView: typeof view) {
+    setSelectionMessage('');
     if (
       view === 'courses' &&
       workspaceMode === 'catalog' &&
@@ -3096,6 +3112,7 @@ export default function CourseExplorer({
       : catalogNavigation.current.scrollY;
   }
   function showCatalog() {
+    setSelectionMessage('');
     setMenuOpen(false);
     setMobilePlanOpen(false);
     if (view !== 'courses' || workspaceMode !== 'catalog' || onlySelected)
@@ -3103,6 +3120,22 @@ export default function CourseExplorer({
     setWorkspaceMode('catalog');
     setViewState('courses');
   }
+  function tryCourse(course: Course) {
+    const otherClasses = selectedCourses.filter(
+      (c) => courseFamilyKey(c) !== courseFamilyKey(course),
+    );
+    const conflicts = otherClasses.flatMap((c) =>
+      getConflictSlots(course, c).flatMap((slot) => slot.weeks),
+    );
+    setPeekId(course.id);
+    setWeek(previewWeek(week, course.schedules, conflicts));
+    if (window.matchMedia('(max-width:1024px)').matches) showTimetable();
+    else {
+      setMobilePlanOpen(false);
+      document.querySelector('.hs-week')?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
   function showTimetable() {
     setMenuOpen(false);
     setMobilePlanOpen(false);
@@ -3678,6 +3711,12 @@ export default function CourseExplorer({
     });
   }
   const after = preview ? projected(preview) : programCreditSummary;
+  const previewConflicts = preview
+    ? clashes(preview).map((c) => ({
+        name: c.name,
+        slots: getConflictSlots(preview, c),
+      }))
+    : [];
   const planner = (compact = false) => (
     <LakePlanner
       current={inTerm ? currentWeek : null}
@@ -3687,7 +3726,31 @@ export default function CourseExplorer({
       preview={preview}
       courses={selectedCourses}
       replacing={replacing?.id}
-      clash={preview && clashes(preview).length ? '有时间冲突' : ''}
+      clash={
+        previewConflicts.length
+          ? previewConflicts
+              .map(
+                ({ name, slots }) =>
+                  '与' +
+                  name +
+                  '冲突 · ' +
+                  [...new Set(slots.map(formatConflictSlot))].join('、'),
+              )
+              .join(' / ')
+          : ''
+      }
+      back={showCatalog}
+      suggestedWeek={
+        preview
+          ? previewWeek(
+              week,
+              preview.schedules,
+              previewConflicts.flatMap(({ slots }) =>
+                slots.flatMap((slot) => slot.weeks),
+              ),
+            )
+          : week
+      }
       detail={setDetailCourse}
       find={(dayIndex, n) =>
         jumpToCourses({ slot: { week, dayIndex, start: n, end: n } })
@@ -3695,8 +3758,8 @@ export default function CourseExplorer({
       open={
         compact
           ? () => {
-              setPeekId(preview?.id ?? '');
-              showTimetable();
+              if (preview) tryCourse(preview);
+              else showTimetable();
             }
           : () => setTimetableOpen(true)
       }
@@ -3801,9 +3864,13 @@ export default function CourseExplorer({
           week={week}
           move={setWeek}
           courses={selectedCourses}
-          preview={filteredCourses.find((c) => c.id === peekId) ?? null}
+          preview={preview ?? null}
           family={(c) => courseFamilyKey(c)}
-          open={showTimetable}
+          open={() =>
+            preview && window.matchMedia('(max-width:1024px)').matches
+              ? tryCourse(preview)
+              : showTimetable()
+          }
           find={(slot) => jumpToCourses({ slot })}
           inspect={(id) =>
             setDetailCourse(selectedCourses.find((c) => c.id === id) ?? null)
@@ -4061,7 +4128,9 @@ export default function CourseExplorer({
     <main
       className="course-app workspace-redesigned campus lake-ui"
       data-art={headerTheme}
-      data-sections={sections}
+      data-sections={
+        sections && workspaceMode === 'catalog' && view === 'courses'
+      }
       data-mode={view === 'courses' ? workspaceMode : view}
       data-layout={catalogLayout}
     >
@@ -4218,7 +4287,9 @@ export default function CourseExplorer({
             <h1>
               {view === 'courses'
                 ? workspaceMode === 'timetable'
-                  ? '试排课表'
+                  ? preview
+                    ? '试排课表'
+                    : '我的课表'
                   : onlySelected
                     ? '已选课程'
                     : '课程目录'
@@ -4485,6 +4556,7 @@ export default function CourseExplorer({
                           </Button>
                         </div>
                       )}
+                      <div id="results-start" aria-hidden="true" />
                       <div
                         className="catalog-filters"
                         data-expanded={filtersOpen}
@@ -4499,6 +4571,17 @@ export default function CourseExplorer({
                               aria-keyshortcuts="/"
                               onKeyDown={(e) => {
                                 if (
+                                  e.key === 'Enter' &&
+                                  !e.nativeEvent.isComposing
+                                ) {
+                                  e.currentTarget.blur();
+                                  document
+                                    .getElementById('results-start')
+                                    ?.scrollIntoView({
+                                      block: 'start',
+                                    });
+                                }
+                                if (
                                   e.key === 'Escape' &&
                                   !e.nativeEvent.isComposing
                                 ) {
@@ -4509,6 +4592,7 @@ export default function CourseExplorer({
                               placeholder="搜课程、教师、编码或教室"
                               value={query}
                               onChange={(event) => setQuery(event.target.value)}
+                              enterKeyHint="search"
                             />
                             {!query && (
                               <kbd className="search-key" aria-hidden="true">
@@ -4965,16 +5049,45 @@ export default function CourseExplorer({
                             );
                           })}
                           <div className="hs-confirm">
-                            {focusCourse ? focusCourse.name : '请选择一个班次'}
+                            <span>
+                              {focusCourse
+                                ? focusCourse.name
+                                : '请选择一个班次'}
+                            </span>
+                            {focusCourse &&
+                              selectedIds.includes(focusCourse.id) && (
+                                <button
+                                  aria-label="移出所选班次"
+                                  className="section-remove"
+                                  onClick={() => toggleCourse(focusCourse.id)}
+                                >
+                                  移出
+                                </button>
+                              )}
+                            {preview && (
+                              <button
+                                className="section-preview"
+                                onClick={() => tryCourse(preview)}
+                              >
+                                试排
+                              </button>
+                            )}
                             <button
+                              className="section-submit"
                               disabled={!storageReady || !focusCourse}
-                              onClick={() =>
-                                focusCourse && toggleCourse(focusCourse.id)
-                              }
+                              onClick={() => {
+                                if (!focusCourse) return;
+                                if (!selectedIds.includes(focusCourse.id)) {
+                                  toggleCourse(focusCourse.id);
+                                  return;
+                                }
+                                if (query && !slot && !degreeGap) setQuery('');
+                                else clearFilters();
+                              }}
                             >
                               {focusCourse &&
                               selectedIds.includes(focusCourse.id)
-                                ? '移出课表'
+                                ? '继续选课'
                                 : replacing
                                   ? '换班'
                                   : '确认加入'}{' '}
@@ -5066,8 +5179,7 @@ export default function CourseExplorer({
                                           <button
                                             className="hs-badge"
                                             onClick={() => {
-                                              setPeekId(course.id);
-                                              showTimetable();
+                                              tryCourse(course);
                                             }}
                                           >
                                             试排中
@@ -5084,15 +5196,6 @@ export default function CourseExplorer({
                                               setQuery(familyName);
                                               setFiltersOpen(false);
                                               setPeekId(course.id);
-                                              requestAnimationFrame(() =>
-                                                document
-                                                  .querySelector(
-                                                    '.catalog-filters',
-                                                  )
-                                                  ?.scrollIntoView({
-                                                    block: 'start',
-                                                  }),
-                                              );
                                             }}
                                           >
                                             查看同课班次{' '}
@@ -5157,15 +5260,7 @@ export default function CourseExplorer({
                                         <button
                                           aria-label={'试排' + course.name}
                                           title="试排到课表"
-                                          onClick={() => {
-                                            setPeekId(course.id);
-                                            if (
-                                              window.matchMedia(
-                                                '(max-width:1024px)',
-                                              ).matches
-                                            )
-                                              showTimetable();
-                                          }}
+                                          onClick={() => tryCourse(course)}
                                         />
                                       )}
                                     </div>
@@ -5181,8 +5276,7 @@ export default function CourseExplorer({
                                         <button
                                           className="phone-preview"
                                           onClick={() => {
-                                            setPeekId(course.id);
-                                            showTimetable();
+                                            tryCourse(course);
                                           }}
                                         >
                                           试排
@@ -5420,6 +5514,15 @@ export default function CourseExplorer({
                                     {formatEnrollment(course)}
                                   </div>
                                   <div className="course-card-footer">
+                                    {!comparison.mode && !selected && (
+                                      <button
+                                        className="card-trial"
+                                        type="button"
+                                        onClick={() => tryCourse(course)}
+                                      >
+                                        试排
+                                      </button>
+                                    )}
                                     {comparison.mode && (
                                       <label className="candidate-check">
                                         <input

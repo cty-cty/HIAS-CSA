@@ -3,6 +3,7 @@ import {
   createCatalogNavigation,
   catalogNavigationReducer,
   matchesPlanScope,
+  previewWeek,
 } from '../app/catalog-navigation.ts';
 let state = createCatalogNavigation('autumn');
 state = catalogNavigationReducer(state, {
@@ -140,3 +141,12 @@ assert.equal(state.current.sort, undefined);
 assert.equal(state.current.credits, undefined);
 assert.equal(state.current.exam, undefined);
 console.log('排序、考核、学分筛选恢复及重置通过。');
+
+const classes = [{ weeks: [2, 4, 7] }, { weeks: [4, 7, 9] }];
+assert.equal(previewWeek(15, classes, []), 7);
+assert.equal(previewWeek(4, classes, []), 4);
+assert.equal(previewWeek(4, classes, [9]), 9);
+assert.equal(previewWeek(3, [], []), 3);
+assert.equal(previewWeek(5, [{ weeks: [0, 21] }], []), 5);
+assert.equal(previewWeek(3, [{ weeks: [2, 4] }], []), 2);
+console.log('试排周次验证通过');

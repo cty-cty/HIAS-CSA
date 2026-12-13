@@ -170,3 +170,29 @@ export function matchesPlanScope(
     )
   );
 }
+
+// Prioritise a real collision, then the week showing the most meetings.
+// Stay near the student's chosen week and never invent dates for pending courses.
+export function previewWeek(
+  week: number,
+  schedules: readonly { weeks: readonly number[] }[],
+  conflictWeeks: number[],
+) {
+  const counts = new Map<number, number>();
+  for (const meeting of schedules) {
+    for (const w of new Set(meeting.weeks)) {
+      if (Number.isInteger(w) && w >= 1 && w <= 20)
+        counts.set(w, (counts.get(w) ?? 0) + 1);
+    }
+  }
+  const collisions = new Set(conflictWeeks);
+  return (
+    [...counts.keys()].sort(
+      (a, b) =>
+        Number(collisions.has(b)) - Number(collisions.has(a)) ||
+        counts.get(b)! - counts.get(a)! ||
+        Math.abs(a - week) - Math.abs(b - week) ||
+        a - b,
+    )[0] ?? week
+  );
+}

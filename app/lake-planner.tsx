@@ -6,7 +6,6 @@ import {
   GraduationCap,
   CircleCheck,
   TrendingUp,
-  Plus,
   ArrowRight,
 } from 'lucide-react';
 import type { Course } from './course-explorer';
@@ -27,6 +26,8 @@ export function LakePlanner({
   plan,
   guide,
   add,
+  back,
+  suggestedWeek,
   total,
   target,
   next,
@@ -48,6 +49,8 @@ export function LakePlanner({
   plan: () => void;
   guide: () => void;
   add: () => void;
+  back: () => void;
+  suggestedWeek: number;
   total: number;
   target: number | null;
   next: number;
@@ -144,7 +147,7 @@ export function LakePlanner({
         <div className="hs-head">
           <button onClick={open}>
             <CalendarDays />
-            试排课表
+            {preview ? '试排课表' : '我的课表'}
           </button>
           <button className="studio-total" onClick={plan}>
             {courses.length} 门 · {credits} 学分
@@ -187,19 +190,60 @@ export function LakePlanner({
               <button onClick={() => detail(preview)}>
                 {replacing ? '换班试排' : '试排'}　<b>{preview.name}</b>
               </button>
+              {suggestedWeek !== week && (
+                <button
+                  className="jump-week"
+                  onClick={() => move(suggestedWeek)}
+                >
+                  {clash ? '查看冲突' : '查看上课'} · 第 {suggestedWeek} 周
+                </button>
+              )}
               <span className={clash ? 'hs-warn' : ''}>
                 {clash ||
-                  (!preview.schedules.length
+                  (!preview.schedules.some((s) => s.weeks.length)
                     ? '排课待定'
                     : !events.some((e) => e.c === preview)
                       ? '本周无课'
-                      : '✓ 无时间冲突')}
+                      : '✓ 无已知冲突')}
               </span>
             </>
           ) : (
-            <button onClick={open}>查看完整课表与日程</button>
+            <>
+              <button onClick={open}>查看完整课表与日程</button>
+              {current && current !== week && (
+                <button className="jump-week" onClick={() => move(current)}>
+                  回到本周
+                </button>
+              )}
+            </>
           )}
         </div>
+        {preview && (
+          <section className="hs-under" aria-label="试排课程安排">
+            {preview.schedules.map((s, i) => (
+              <div key={i} className="trial-time">
+                <b>
+                  {s.day} {s.start}
+                  {s.start === s.end ? '' : '–' + s.end} 节
+                </b>
+                <span>{s.weeksText}</span>
+                <span>{s.room || '地点待定'}</span>
+              </div>
+            ))}
+            <div className="trial-actions">
+              <button className="trial-return" onClick={back}>
+                返回选课
+              </button>
+              <small>
+                {preview.credits} 学分
+                {preview.schedules.length > 1 ? ' · 全部时段均须上课' : ''}
+              </small>
+              <button onClick={add}>
+                {replacing ? '换班' : clash ? '查看冲突' : '加入课表'}
+              </button>
+            </div>
+          </section>
+        )}
         <div className="hs-grid">
           <span>节次</span>
           {days.map((d) => (
@@ -254,7 +298,7 @@ export function LakePlanner({
                       }
                     : {}),
                 }}
-                onClick={() => (multiple ? open() : detail(c))}
+                onClick={() => (multiple && !preview ? open() : detail(c))}
               >
                 <b>
                   {multiple && name.length > 4 ? name.slice(0, 3) + '…' : name}
@@ -317,32 +361,6 @@ export function LakePlanner({
           </div>
         )}
       </div>
-      {preview && (
-        <div className="hs-box hs-under">
-          <strong>
-            {preview.name}
-            <span>{preview.credits} 学分</span>
-          </strong>
-          {preview.schedules.map((s, i) => (
-            <div key={i}>
-              <b>
-                {s.day} {s.start}–{s.end} 节
-              </b>
-              {s.weeksText}
-              <span>{s.room}</span>
-            </div>
-          ))}
-          <div>
-            {preview.schedules.length > 1
-              ? '所有时段均需上课'
-              : preview.teacher}
-            <button onClick={add}>
-              <Plus />
-              {replacing ? '确认换班' : '加入课表'}
-            </button>
-          </div>
-        </div>
-      )}
       <button className="hs-full" onClick={open}>
         查看完整课表与日程 <ArrowRight />
       </button>
