@@ -92,3 +92,51 @@ assert.equal(state.returnBrowse.query, '原目录');
 state = catalogNavigationReducer(state, { type: 'return' });
 assert.equal(state.current.query, '原目录');
 console.log('学期间快捷入口返回状态保持通过。');
+
+const timeFilter = { week: 3, dayIndex: 1, start: 5, end: 7 };
+state = catalogNavigationReducer(state, { type: 'reset' });
+state = catalogNavigationReducer(state, {
+  type: 'patch',
+  patch: { slot: timeFilter, visibleCount: 48 },
+});
+state = catalogNavigationReducer(state, {
+  type: 'focus',
+  scope: 'all',
+  scrollY: 220,
+});
+state = catalogNavigationReducer(state, {
+  type: 'patch',
+  patch: { degreeGap: true },
+});
+assert.equal(state.current.slot, undefined);
+state = catalogNavigationReducer(state, { type: 'selected', scrollY: 100 });
+state = catalogNavigationReducer(state, { type: 'browse' });
+assert.equal(state.current.degreeGap, true);
+state = catalogNavigationReducer(state, { type: 'return' });
+assert.equal(state.current.degreeGap, undefined);
+assert.deepEqual(state.current.slot, timeFilter);
+assert.equal(state.current.visibleCount, 48);
+assert.equal(state.restoreY, 220);
+state = catalogNavigationReducer(state, {
+  type: 'patch',
+  patch: { slot: undefined },
+});
+assert.equal(state.current.visibleCount, 24);
+console.log('时段、学分缺口及分页往返通过。');
+
+const prefs = { sort: 'high', credits: '3', exam: 'closed' };
+state = catalogNavigationReducer(state, { type: 'patch', patch: prefs });
+state = catalogNavigationReducer(state, {
+  type: 'focus',
+  scope: 'professional',
+  scrollY: 260,
+});
+assert.equal(state.current.exam, undefined);
+state = catalogNavigationReducer(state, { type: 'return' });
+for (const [key, value] of Object.entries(prefs))
+  assert.deepEqual(state.current[key], value);
+state = catalogNavigationReducer(state, { type: 'reset' });
+assert.equal(state.current.sort, undefined);
+assert.equal(state.current.credits, undefined);
+assert.equal(state.current.exam, undefined);
+console.log('排序、考核、学分筛选恢复及重置通过。');

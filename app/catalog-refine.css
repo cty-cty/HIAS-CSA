@@ -1,0 +1,794 @@
+/* Catalog controls share the same column edges as course data. */
+.campus .workspace-conflicts {
+  margin: 0 0 16px;
+}
+.campus #conflict-trigger {
+  scroll-margin-top: 16px;
+}
+.campus.course-app .inline-timetable {
+  padding-top: 0;
+}
+.campus .order-select,
+.order-select select,
+.search-key,
+.drawer-facts,
+.drawer-facts span,
+.drawer-action,
+.audit-block summary,
+.audit-block summary span,
+.audit-issue,
+.audit-issue button,
+.degree-link {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.order-select {
+  position: relative;
+  font-size: 14px;
+  color: #324962;
+}
+.order-select select {
+  cursor: pointer;
+  height: 44px;
+  padding: 0 27px 0 36px;
+  appearance: none;
+  width: 141px;
+  background: white;
+  border: 1px solid #d6dfeb;
+  border-radius: 8px;
+}
+.order-select svg {
+  position: absolute;
+  pointer-events: none;
+  left: 12px;
+}
+.order-select svg:last-child {
+  right: 9px;
+  left: auto;
+}
+.search-key {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+  width: 22px;
+  height: 23px;
+  justify-content: center;
+  border: 1px solid #dce3ef;
+  color: #64748b;
+  border-radius: 5px;
+  background: #f8fafe;
+  font-size: 13px;
+}
+.campus .search-field:focus-within kbd {
+  display: none;
+}
+.campus .search-field input:focus {
+  outline: 2px solid #2c62bd;
+  outline-offset: 0;
+}
+.campus .catalog-filters .advanced-filters {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.campus .catalog-filters .advanced-filters select {
+  background: white;
+}
+.campus .ledger {
+  container-type: inline-size;
+}
+.campus .ledger-line {
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr) 86px 48px 74px;
+  column-gap: 12px;
+}
+.campus .entry {
+  min-height: 92px;
+}
+.campus .ledger-head {
+  font-weight: 600;
+  background: #f1f5fb;
+}
+.campus .entry h3 {
+  line-height: 1.4;
+}
+.entry .exam-column {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #49607b;
+  text-align: center;
+}
+.entry .entry-sub .exam-compact {
+  display: none;
+}
+.audit-block svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.degree-link,
+.audit-issue button {
+  color: #1955af;
+  font-weight: 550;
+  font-size: 13px;
+  gap: 3px;
+}
+.campus .entry-action button:not([aria-pressed='true']) {
+  background: #eaf2ff;
+  color: #1553b9;
+  font-weight: 600;
+}
+.campus .entry:focus-within .entry-action button:not([aria-pressed='true']),
+.campus .entry:hover .entry-action button:not([aria-pressed='true']) {
+  background: #215cc3;
+  color: white;
+}
+.campus .entry.chosen {
+  background: #f2faf8;
+  box-shadow: inset 3px 0 #168075;
+}
+.campus .entry-action button[aria-pressed='true'] {
+  background: #dff3ea;
+  color: #126653;
+  border-color: transparent;
+}
+.campus .entry-action button[aria-pressed='true']:hover {
+  background: #ffebe9;
+  color: #973634;
+}
+.campus .candidate-toolbar {
+  position: sticky;
+  z-index: 6;
+  top: 8px;
+  border-radius: 10px;
+  border: 1px solid #cfddf1;
+  background: white;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 13px;
+  box-shadow: 0 4px 14px #1d41700e;
+}
+.candidate-toolbar > span {
+  font-weight: 550;
+  color: #425a78;
+}
+.campus .candidate-toolbar button {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.campus .candidate-toolbar button:last-child {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.campus .goal-line,
+.campus .must-take button {
+  font-size: 13.5px;
+}
+.campus .week-strip button {
+  min-height: 21px;
+}
+.campus .week-strip button.clash {
+  background: #b83431;
+  color: white;
+  font-weight: 750;
+}
+.campus .week-strip button:focus-visible {
+  outline-offset: 1px;
+}
+.campus .week-move button {
+  min-width: 30px;
+}
+.campus .selection-sidebar {
+  scrollbar-width: thin;
+}
+@container (max-width:700px) {
+  .campus .ledger-line {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 42px 66px;
+    column-gap: 10px;
+    padding-inline: 14px;
+  }
+  .exam-column {
+    display: none;
+  }
+  .entry .entry-sub .exam-compact {
+    display: inline-flex;
+  }
+}
+.course-drawer[data-side='right'] {
+  width: min(95vw, 510px);
+  max-width: 95vw;
+  gap: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  color: #192f50;
+}
+.course-drawer [data-slot='sheet-header'] {
+  padding: 21px 44px 18px 22px;
+  flex: none;
+}
+.course-drawer [data-slot='sheet-title'] {
+  font-size: 22px;
+  margin: 5px 0;
+}
+.course-drawer [data-slot='sheet-description'] {
+  font-size: 13px;
+  color: #556b85;
+}
+.drawer-body {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 0 22px 24px;
+}
+.drawer-body > div,
+.drawer-data {
+  margin: 18px 0;
+}
+.drawer-body .drawer-facts {
+  flex-wrap: wrap;
+  gap: 9px 18px;
+  margin: 0 0 18px;
+  padding-block: 17px;
+  border-bottom: 1px solid #e6ebf3;
+  font-size: 14px;
+}
+.drawer-facts svg {
+  width: 16px;
+  height: 16px;
+  color: #235bad;
+}
+.drawer-body .schedule-detail {
+  padding: 12px;
+  border: 0;
+  border-left: 3px solid #517fd3;
+  border-radius: 4px;
+  background: #eff5ff;
+}
+.drawer-body h3 {
+  font-size: 16px;
+  font-weight: 650;
+}
+.drawer-data > div {
+  display: block;
+  margin-top: 8px;
+}
+.drawer-data .detail-field {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px 0;
+  align-items: baseline;
+  border: none;
+  border-bottom: 1px solid #e9eef6;
+  border-radius: 0;
+  background: white;
+}
+.drawer-data .detail-field strong,
+.drawer-data .detail-field span {
+  font-size: 14px;
+  margin: 0;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.drawer-data .detail-field span {
+  color: #61738b;
+}
+.drawer-data .detail-field strong {
+  font-weight: 500;
+  color: #243e5f;
+}
+.drawer-action {
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid #e2e9f2;
+  background: white;
+  gap: 10px;
+}
+.drawer-action button {
+  height: 44px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.drawer-action button + button {
+  flex: 1;
+}
+.campus .program-credit-overview {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 7px;
+  padding: 18px 24px;
+  background: #f7faff;
+}
+.campus .program-credit-sources {
+  margin: 5px 0 0;
+  gap: 5px 15px;
+  font-size: 13px;
+}
+.campus .program-credit-sources .current-share {
+  color: #1f599a;
+  margin-left: auto;
+}
+.credit-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 5px;
+  border: 0;
+  overflow: hidden;
+  accent-color: #2863c4;
+  background: #dfeafa;
+}
+.credit-track::-webkit-progress-bar {
+  background: #dfeafa;
+}
+.credit-track::-webkit-progress-value {
+  background: #2863c4;
+  border-radius: 5px;
+}
+.audit-groups {
+  margin: 6px 24px 0;
+}
+.audit-block {
+  border-bottom: 1px solid #e1e8f1;
+}
+.audit-block summary {
+  justify-content: space-between;
+  cursor: pointer;
+  list-style: none;
+  min-height: 47px;
+  font-size: 15px;
+  font-weight: 650;
+}
+.audit-block summary::-webkit-details-marker {
+  display: none;
+}
+.audit-block summary b {
+  padding: 1px 8px;
+  font-size: 13px;
+  background: #edf3fe;
+  color: #214e94;
+  border-radius: 5px;
+}
+.audit-block.must_handle summary b {
+  color: #a5362d;
+  background: #ffedeb;
+}
+.audit-block.verification summary b {
+  color: #88510f;
+  background: #fff1d4;
+}
+.audit-block[open] summary svg {
+  transform: rotate(180deg);
+}
+.audit-issue {
+  justify-content: space-between;
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 10px 0;
+  border-top: 1px dashed #e3e8f0;
+}
+.audit-issue strong {
+  font-weight: 550;
+}
+.audit-issue p {
+  font-size: 13px;
+  color: #536984;
+  margin-top: 3px;
+}
+.audit-issue button {
+  flex: none;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: #edf4ff;
+}
+.degree-link {
+  margin-block: 7px 0;
+}
+.campus .guide-progress .requirement-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+@media (min-width: 701px) {
+  .campus .catalog-filters:not(:has(#advanced-filters[data-open])) .search-row {
+    position: relative;
+  }
+}
+@media (max-width: 1024px) {
+  .search-key {
+    display: none;
+  }
+  .campus.course-app .mobile-selection-bar {
+    grid-template-columns: 1fr 1.95fr 1fr;
+    gap: 5px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .campus.course-app .mobile-selection-bar > button {
+    min-height: 45px;
+  }
+  .campus.course-app .mobile-selection-bar > button:nth-child(2) {
+    flex-direction: row;
+    background: #215cc3;
+    color: white;
+    font-size: 13px;
+    font-weight: 550;
+    gap: 4px;
+  }
+  .campus.course-app .mobile-selection-bar > button:nth-child(2) svg {
+    width: 15px;
+  }
+  .campus .catalog-filters .advanced-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .campus .search-row {
+    gap: 6px;
+  }
+  .campus .order-select select {
+    width: 42px;
+    color: transparent;
+    padding: 0;
+  }
+  .campus .order-select svg:last-child {
+    display: none;
+  }
+  .campus .order-select:has(option:checked:not([value='plan'])) select {
+    background: #e4efff;
+    border-color: #6192d8;
+  }
+  .campus .order-select:has(option:checked:not([value='plan'])) svg {
+    color: #134491;
+  }
+  .campus .order-select select option {
+    color: #243d5d;
+  }
+  .campus .search-field input {
+    padding-right: 23px;
+    font-size: 13px;
+  }
+  .campus .ledger-line.entry {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 9px;
+  }
+  .entry .entry-sub .exam-compact {
+    display: inline-flex;
+  }
+  .entry .exam-column {
+    display: none;
+  }
+  .campus .candidate-toolbar {
+    gap: 5px;
+    padding: 8px;
+    top: 4px;
+  }
+  .campus .candidate-toolbar button:not(:last-child) {
+    white-space: nowrap;
+    display: inline-block;
+    max-width: 46%;
+    text-overflow: ellipsis;
+    padding-inline: 7px;
+  }
+  .campus .program-credit-overview {
+    padding: 12px 15px;
+  }
+  .campus .program-credit-sources .current-share {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .audit-groups {
+    margin-inline: 15px;
+  }
+  .audit-issue {
+    align-items: flex-start;
+  }
+  .audit-issue p {
+    font-size: 12px;
+  }
+  .course-drawer [data-slot='sheet-header'] {
+    padding: 15px 39px 14px 16px;
+  }
+  .course-drawer [data-slot='sheet-title'] {
+    font-size: 19px;
+  }
+  .drawer-body {
+    padding-inline: 16px;
+  }
+  .drawer-data .detail-field {
+    grid-template-columns: 90px minmax(0, 1fr);
+  }
+  .drawer-body .drawer-facts {
+    gap: 7px 15px;
+  }
+  .drawer-action {
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 390px) {
+  .campus .search-field input {
+    font-size: 13px;
+    padding-right: 27px;
+  }
+  .campus .search-field input:placeholder-shown {
+    padding-right: 4px;
+  }
+  .campus.course-app
+    .mobile-selection-bar
+    > button:nth-child(2)
+    svg:first-child {
+    display: none;
+  }
+  .campus .catalog-filters .advanced-filters select {
+    padding-inline: 8px 22px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 540px) {
+  .course-drawer[data-side='right'] {
+    overflow: auto;
+  }
+  .drawer-body {
+    overflow: visible;
+    flex: none;
+  }
+  .drawer-action {
+    position: sticky;
+    bottom: 0;
+  }
+}
+.campus .program-credit-overview .program-credit-total {
+  padding: 0;
+  border: none;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+.campus .program-credit-total > span {
+  margin: 0;
+}
+.campus .program-credit-total > span:last-child {
+  margin-left: auto;
+}
+.campus .program-credit-overview .program-credit-total strong {
+  font-size: 28px;
+}
+.campus .audit-issue button {
+  font-size: 13px;
+}
+.drawer-body .schedule-detail span {
+  color: #4b6180;
+  font-size: 13px;
+}
+.campus .program-summary-header h2 {
+  margin-top: 0;
+}
+@media (max-width: 700px) {
+  .campus .program-credit-overview .program-credit-total {
+    gap: 6px 10px;
+  }
+  .campus .program-credit-overview .program-credit-total strong {
+    font-size: 24px;
+  }
+  .campus .program-credit-total small,
+  .campus .program-credit-total > span {
+    font-size: 13px;
+  }
+  .campus .program-summary-header {
+    padding-block: 16px;
+  }
+  .week-matrix .week-event.collision strong {
+    white-space: normal;
+    line-height: 1.4;
+    text-align: center;
+    word-break: keep-all;
+    align-self: center;
+  }
+  .week-matrix .week-event.collision small {
+    display: block;
+    font-size: 11px;
+    align-self: center;
+    text-align: center;
+  }
+  .week-matrix .week-event.collision[data-length='1'] strong {
+    font-size: 0;
+  }
+  .week-matrix .week-event.collision[data-length='1'] strong::after {
+    content: '冲突';
+    font-size: 12px;
+  }
+  .week-matrix .week-event[data-length='1'].collision small {
+    display: none;
+  }
+  .week-matrix {
+    grid-template-rows: 32px repeat(13, clamp(29px, 3.6dvh, 36px));
+  }
+  .week-event strong {
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .campus .board-tools .week-picker {
+    gap: 0;
+  }
+  .campus .candidate-toolbar button:not(:last-child) {
+    max-width: 40%;
+    flex: 1 1 28%;
+    min-width: 75px;
+  }
+}
+
+/* Each connected stack represents the meetings of exactly one section. */
+.campus .course-times {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  gap: 0;
+  white-space: normal;
+  text-align: left;
+}
+.campus .course-times .course-meeting {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 1px 12px;
+  margin: 0;
+  padding-left: 15px;
+  line-height: 1.45;
+  min-width: 0;
+}
+.course-meeting:not(:last-child) {
+  padding-bottom: 8px;
+}
+.course-meeting:before {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5983c7;
+}
+.course-meeting:not(:last-child):after {
+  position: absolute;
+  content: '';
+  top: 14px;
+  bottom: -7px;
+  left: 3px;
+  border-left: 1px solid #bfd1eb;
+}
+.campus .course-meeting .meeting-when {
+  margin: 0;
+  color: #263e5c;
+  font-size: 14px;
+  font-weight: 550;
+}
+.campus .course-meeting .meeting-room {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+  color: #526984;
+  margin: 0;
+}
+.meeting-room svg,
+.time-pending svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.campus .course-meeting .meeting-weeks {
+  margin: 0;
+  flex-basis: 100%;
+  font-size: 12.5px;
+  color: #526984;
+  overflow-wrap: anywhere;
+}
+.campus .course-meeting.overlaps:before {
+  background: #b73633;
+}
+.campus .overlaps .meeting-when {
+  color: #aa3531;
+}
+.meeting-when em {
+  font-style: normal;
+  font-size: 12px;
+  margin-left: 5px;
+}
+.linked-times,
+.drawer-all-times {
+  display: block;
+  color: #536b8a;
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+.entry-sub .linked-times {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #536b8a;
+}
+.campus .selection-list > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 4px;
+  padding-block: 10px;
+}
+.campus .selection-list > div > button:first-child {
+  padding: 0;
+}
+.campus .selection-list > div > button:last-child {
+  grid-row: 1;
+  grid-column: 2;
+}
+.campus .selection-list .course-times {
+  grid-column: 1/-1;
+}
+.campus .ledger .entry {
+  padding-block: 12px;
+}
+
+.time-pending {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #81550d;
+}
+.campus .selection-list .course-times {
+  margin-top: 7px;
+}
+.campus .selection-list .meeting-when {
+  font-size: 13px;
+}
+.campus .selection-list .course-meeting {
+  gap: 0 7px;
+}
+.campus .selection-list .meeting-room,
+.campus .selection-list .meeting-weeks {
+  font-size: 12px;
+}
+.campus .selection-list .meeting-room svg {
+  width: 12px;
+  height: 12px;
+}
+.campus .program-meeting {
+  display: block;
+  white-space: normal;
+}
+.campus .course-schedule-label {
+  color: #39597d;
+}
+.campus .course-time-block {
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .entry-sub .linked-times {
+    flex-basis: auto;
+  }
+  .entry .entry-sub {
+    column-gap: 9px;
+  }
+  .entry .course-times {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .entry .entry-action {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+  }
+  .campus .entry .course-meeting {
+    gap: 0 8px;
+  }
+  .campus .entry .meeting-when {
+    font-size: 13px;
+  }
+  .campus .entry .meeting-room,
+  .campus .entry .meeting-weeks {
+    font-size: 12px;
+  }
+  .campus .entry .course-meeting:not(:last-child) {
+    padding-bottom: 6px;
+  }
+}

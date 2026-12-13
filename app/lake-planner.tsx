@@ -1,0 +1,351 @@
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Maximize2,
+  GraduationCap,
+  CircleCheck,
+  TrendingUp,
+  Plus,
+  ArrowRight,
+} from 'lucide-react';
+import type { Course } from './course-explorer';
+
+const days = Array.from('一二三四五六日');
+const periods = Array.from({ length: 13 }, (_, i) => i + 1);
+export function LakePlanner({
+  current,
+  courses,
+  preview,
+  clash,
+  replacing,
+  week,
+  move,
+  open,
+  detail,
+  find,
+  plan,
+  guide,
+  add,
+  total,
+  target,
+  next,
+  credits,
+  goals,
+  impact,
+  compact = false,
+}: {
+  courses: Course[];
+  preview?: Course;
+  clash: string;
+  replacing?: string;
+  current: number | null;
+  week: number;
+  move: (n: number) => void;
+  open: () => void;
+  detail: (c: Course) => void;
+  find: (day: number, n: number) => void;
+  plan: () => void;
+  guide: () => void;
+  add: () => void;
+  total: number;
+  target: number | null;
+  next: number;
+  credits: number;
+  goals: [string, number, number | null, () => void][];
+  impact: string;
+  compact?: boolean;
+}) {
+  const pct = (n: number, max: number) =>
+    Math.min(100, (100 * n) / (max || 1)) + '%';
+  const ring = (
+    <div
+      className="hs-ring"
+      style={{
+        background: target
+          ? 'conic-gradient(' +
+            (compact ? '#f3cf87' : '#155f4b') +
+            ' ' +
+            pct(total, target) +
+            ',#dea456 0 ' +
+            pct(compact ? total : next, target) +
+            ',#e9f0ec 0)'
+          : undefined,
+      }}
+    >
+      <div>
+        <b>
+          {total} {target !== null && <small>/ {target}</small>}
+        </b>
+        {!compact && <span>预计累计</span>}
+      </div>
+    </div>
+  );
+  if (compact)
+    return (
+      <div className="hs-mini">
+        {ring}
+        <button onClick={plan}>
+          <b>
+            已选 {courses.length} 门，合计 {credits} 学分
+          </b>
+          <small>
+            {goals[2][2] !== null && goals[2][2] > goals[2][1]
+              ? '专业学位还差 ' + (goals[2][2] - goals[2][1]) + ' 分'
+              : '查看培养要求与方案'}
+          </small>
+        </button>
+        <button onClick={open}>
+          <CalendarDays />
+          {preview ? '查看试排' : '查看课表'}
+          <ChevronRight />
+        </button>
+      </div>
+    );
+  const events = [...courses, ...(preview ? [preview] : [])]
+    .flatMap((c, i) =>
+      c.id === replacing
+        ? []
+        : c.schedules
+            .filter(
+              (s) =>
+                s.dayIndex >= 0 &&
+                s.dayIndex < 7 &&
+                s.start > 0 &&
+                s.start <= 13 &&
+                s.weeks.includes(week),
+            )
+            .map((s) => ({ c, i, s, lane: 0, lanes: 1 })),
+    )
+    .sort((a, b) => a.s.dayIndex - b.s.dayIndex || a.s.start - b.s.start);
+  // Use the same column widths throughout a chain of overlapping meetings.
+  for (let first = 0; first < events.length;) {
+    const ends: number[] = [];
+    const day = events[first].s.dayIndex;
+    let last = first;
+    while (last < events.length) {
+      const event = events[last];
+      if (
+        event.s.dayIndex !== day ||
+        (last > first && event.s.start > Math.max(...ends))
+      )
+        break;
+      const free = ends.findIndex((end) => end < event.s.start);
+      event.lane = free < 0 ? ends.length : free;
+      ends[event.lane] = event.s.end;
+      last++;
+    }
+    for (let j = first; j < last; j++) events[j].lanes = ends.length;
+    first = last;
+  }
+  return (
+    <aside className="hs-side">
+      <div className="hs-box hs-week">
+        <div className="hs-head">
+          <button onClick={open}>
+            <CalendarDays />
+            试排课表
+          </button>
+          <button className="studio-total" onClick={plan}>
+            {courses.length} 门 · {credits} 学分
+          </button>
+          <div className="hs-picker">
+            <button
+              aria-label="上一周"
+              disabled={week <= 1}
+              onClick={() => move(week - 1)}
+            >
+              <ChevronLeft />
+            </button>
+            <select
+              aria-label="试排周次"
+              value={week}
+              onChange={(e) => move(Number(e.target.value))}
+            >
+              {Array.from({ length: 20 }, (_, i) => i + 1).map((w) => (
+                <option key={w} value={w}>
+                  {w === current ? '本周 ' : '第 '}
+                  {w} 周
+                </option>
+              ))}
+            </select>
+            <button
+              aria-label="下一周"
+              disabled={week >= 20}
+              onClick={() => move(week + 1)}
+            >
+              <ChevronRight />
+            </button>
+            <button aria-label="展开完整课表" onClick={open}>
+              <Maximize2 />
+            </button>
+          </div>
+        </div>
+        <div className="hs-look" data-preview={!!preview} data-clash={!!clash}>
+          {preview ? (
+            <>
+              <button onClick={() => detail(preview)}>
+                {replacing ? '换班试排' : '试排'}　<b>{preview.name}</b>
+              </button>
+              <span className={clash ? 'hs-warn' : ''}>
+                {clash ||
+                  (!preview.schedules.length
+                    ? '排课待定'
+                    : !events.some((e) => e.c === preview)
+                      ? '本周无课'
+                      : '✓ 无时间冲突')}
+              </span>
+            </>
+          ) : (
+            <button onClick={open}>查看完整课表与日程</button>
+          )}
+        </div>
+        <div className="hs-grid">
+          <span>节次</span>
+          {days.map((d) => (
+            <b key={d}>周{d}</b>
+          ))}
+          {periods.map((n) => (
+            <div key={n} style={{ display: 'contents' }}>
+              <span>{n}</span>
+              {days.map((d, j) => (
+                <button
+                  style={{ gridRow: n + 1, gridColumn: j + 2 }}
+                  key={d}
+                  tabIndex={-1}
+                  aria-label={'查找周' + d + '第' + n + '节课程'}
+                  onClick={() => find(j, n)}
+                />
+              ))}
+            </div>
+          ))}
+          {events.map(({ c, i, s, lane, lanes }, k) => {
+            const multiple = lanes > 1;
+            const name = c.name.replace(/-0?(\d+)班-.+$/, '$1班');
+            return (
+              <button
+                key={k}
+                title={c.name + ' ' + s.room}
+                aria-label={
+                  c.name +
+                  ' 周' +
+                  days[s.dayIndex] +
+                  ' 第' +
+                  s.start +
+                  '至' +
+                  s.end +
+                  '节 ' +
+                  s.room
+                }
+                className={
+                  'hs-event hs-c' + (i % 6) + (c === preview ? ' hs-ghost' : '')
+                }
+                style={{
+                  gridColumn: s.dayIndex + 2,
+                  gridRow: s.start + 1 + '/' + Math.min(15, s.end + 2),
+                  ...(multiple
+                    ? {
+                        marginLeft: 'calc(' + (100 * lane) / lanes + '% + 1px)',
+                        marginRight:
+                          'calc(' +
+                          (100 * (lanes - lane - 1)) / lanes +
+                          '% + 1px)',
+                        paddingInline: 0,
+                      }
+                    : {}),
+                }}
+                onClick={() => (multiple ? open() : detail(c))}
+              >
+                <b>
+                  {multiple && name.length > 4 ? name.slice(0, 3) + '…' : name}
+                </b>
+                {!multiple && name.length <= 8 && s.end - s.start >= 2 && (
+                  <small>{s.room}</small>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div className="hs-box hs-progress">
+        <div className="hs-head">
+          <button onClick={guide}>
+            <GraduationCap />
+            培养进度
+          </button>
+          <button onClick={plan}>
+            查看明细 <ChevronRight />
+          </button>
+        </div>
+        <div className="hs-body">
+          {ring}
+          <div>
+            {goals.map(([label, n, targetValue, go], i) => {
+              if (targetValue === null)
+                return (
+                  <button key={label} onClick={go}>
+                    {label}　{n} 门 · 查看要求
+                  </button>
+                );
+              const max = targetValue;
+              return (
+                <button className="hs-goal" key={label} onClick={go}>
+                  <span>{label}</span>
+                  <i>
+                    <i
+                      style={{
+                        width: pct(n, max),
+                        background: n < max ? '#c58a43' : undefined,
+                      }}
+                    />
+                  </i>
+                  {n} / {max} {i === 2 ? '分' : '门'}
+                  {n >= max ? <CircleCheck /> : <ChevronRight />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        {preview && (
+          <div className="hs-impact">
+            <TrendingUp />
+            {replacing ? '换班' : '加入'}后累计{' '}
+            <b>
+              {total} → {next} 学分
+            </b>
+            <span>{impact}</span>
+          </div>
+        )}
+      </div>
+      {preview && (
+        <div className="hs-box hs-under">
+          <strong>
+            {preview.name}
+            <span>{preview.credits} 学分</span>
+          </strong>
+          {preview.schedules.map((s, i) => (
+            <div key={i}>
+              <b>
+                {s.day} {s.start}–{s.end} 节
+              </b>
+              {s.weeksText}
+              <span>{s.room}</span>
+            </div>
+          ))}
+          <div>
+            {preview.schedules.length > 1
+              ? '所有时段均需上课'
+              : preview.teacher}
+            <button onClick={add}>
+              <Plus />
+              {replacing ? '确认换班' : '加入课表'}
+            </button>
+          </div>
+        </div>
+      )}
+      <button className="hs-full" onClick={open}>
+        查看完整课表与日程 <ArrowRight />
+      </button>
+    </aside>
+  );
+}

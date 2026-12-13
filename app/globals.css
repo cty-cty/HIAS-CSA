@@ -4,6 +4,12 @@
 @import './workspace-polish.css';
 @import './workspace-redesign.css';
 @import './workspace-academic.css';
+@import './campus.css';
+@import './week-board.css';
+@import './catalog-refine.css';
+@import './fusion.css';
+@import './headers.css';
+@import './studio.css';
 
 @custom-variant dark (&:is(.dark *));
 

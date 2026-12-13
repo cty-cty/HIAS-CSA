@@ -1,5 +1,16 @@
 export type PlanScope = 'all' | 'core' | 'professional';
+export type TimeSlot = {
+  week: number;
+  dayIndex: number;
+  start: number;
+  end: number;
+};
 export type CatalogBrowse = {
+  slot?: TimeSlot;
+  degreeGap?: boolean;
+  sort?: 'plan' | 'high' | 'low' | 'time';
+  exam?: string;
+  credits?: string;
   query: string;
   college: string;
   subject: string;
@@ -56,6 +67,11 @@ export function catalogNavigationReducer(
 ): CatalogNavigation {
   if (action.type === 'patch') {
     const filtersChanged = [
+      'exam',
+      'credits',
+      'sort',
+      'slot',
+      'degreeGap',
       'query',
       'college',
       'subject',
