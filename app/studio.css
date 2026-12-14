@@ -1287,3 +1287,134 @@ html.dark[data-theme='blue']
 .trial-box .trial-alert {
   overflow-wrap: anywhere;
 }
+.campus.course-app.workspace-redesigned.lake-ui[data-mode] {
+  .hs-mini .semester-next {
+    font-weight: 600;
+    color: #f7d79d;
+  }
+  .semester-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding: 9px 10px;
+    background: var(--soft);
+    border-radius: 8px;
+    color: var(--blue);
+    font-size: 13px;
+    margin: 12px 0;
+    gap: 4px;
+  }
+  .semester-line span:last-child {
+    display: inline-flex;
+    align-items: center;
+    font-weight: 600;
+  }
+  @media (max-width: 360px) {
+    .semester-line {
+      padding-inline: 6px;
+      font-size: 12px;
+    }
+    .hs-mini button small {
+      font-size: 11px;
+    }
+  }
+}
+.trial-box .switch-options {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: 13px;
+}
+.trial-box .switch-options summary {
+  padding: 14px 10px;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--primary);
+}
+.switch-options p {
+  margin: 0 10px 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.switch-options button {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  padding: 10px 12px;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+}
+.switch-options button:hover,
+.switch-options button:focus-visible {
+  background: var(--accent);
+}
+.switch-options strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--primary);
+  gap: 5px;
+}
+.switch-options span {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.trial-box .accept-clash {
+  color: var(--destructive);
+  border-color: currentColor;
+  background: transparent;
+}
+.trial-box [data-proposed]:focus {
+  outline: none;
+}
+.campus.course-app.workspace-redesigned.lake-ui[data-mode] .section-sort {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 13px 7px;
+  font-size: 12px;
+  color: var(--muted);
+  button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    border-radius: 8px;
+    padding: 7px 10px;
+    border: 1px solid var(--line);
+    color: var(--blue);
+    font-weight: 600;
+    min-height: 36px;
+  }
+  button[aria-pressed='true'] {
+    background: var(--soft);
+    border-color: var(--blue);
+  }
+}
+.switch-options .option-meeting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  color: var(--muted-foreground);
+}
+.option-meeting span:first-child {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.option-meeting span:last-child {
+  margin-left: auto;
+}
+html.dark .trial-box .schedule-line,
+html.dark .trial-box .schedule-line :is(span, svg, strong) {
+  color: var(--foreground);
+}
+html.dark .trial-box .trial-alert {
+  background: #442521;
+  color: #ffc3ac;
+}
+html.dark .trial-box .trial-alert :is(strong, p) {
+  color: inherit;
+}

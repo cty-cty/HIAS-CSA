@@ -14,6 +14,10 @@ const days = Array.from('一二三四五六日');
 const periods = Array.from({ length: 13 }, (_, i) => i + 1);
 export function LakePlanner({
   current,
+  effective,
+  minimum,
+  missingRequired,
+  conflictCount,
   courses,
   preview,
   clash,
@@ -41,6 +45,10 @@ export function LakePlanner({
   clash: string;
   replacing?: string;
   current: number | null;
+  effective: number;
+  minimum: number | null;
+  missingRequired: number;
+  conflictCount: number;
   week: number;
   move: (n: number) => void;
   open: () => void;
@@ -84,6 +92,17 @@ export function LakePlanner({
       </div>
     </div>
   );
+  const semesterLine = (
+    <>
+      本学期有效 {effective}
+      {minimum !== null ? ' / ' + minimum : ''} 分
+    </>
+  );
+  const attention = conflictCount
+    ? conflictCount + ' 组冲突'
+    : missingRequired
+      ? '必修待选 ' + missingRequired + ' 门'
+      : '查看明细';
   if (compact)
     return (
       <div className="hs-mini">
@@ -92,11 +111,8 @@ export function LakePlanner({
           <b>
             已选 {courses.length} 门，合计 {credits} 学分
           </b>
-          <small>
-            {goals[2][2] !== null && goals[2][2] > goals[2][1]
-              ? '专业学位还差 ' + (goals[2][2] - goals[2][1]) + ' 分'
-              : '查看培养要求与方案'}
-          </small>
+          <small>{semesterLine}</small>
+          <small className="semester-next">{attention} ›</small>
         </button>
         <button onClick={open}>
           <CalendarDays />
@@ -318,9 +334,15 @@ export function LakePlanner({
             培养进度
           </button>
           <button onClick={plan}>
-            查看明细 <ChevronRight />
+            我的方案 <ChevronRight />
           </button>
         </div>
+        <button className="semester-line" onClick={plan}>
+          <span>{semesterLine}</span>
+          <span>
+            {attention} <ChevronRight size={14} />
+          </span>
+        </button>
         <div className="hs-body">
           {ring}
           <div>

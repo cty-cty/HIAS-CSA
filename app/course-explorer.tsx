@@ -577,6 +577,22 @@ function schedulesConflict(left: Schedule, right: Schedule) {
   );
 }
 
+function hasKnownMeetings(course: Course) {
+  return (
+    !isPlannedCourse(course) &&
+    course.schedules.length > 0 &&
+    course.schedules.every(
+      (s) =>
+        s.dayIndex >= 0 &&
+        s.dayIndex < 7 &&
+        s.start > 0 &&
+        s.start <= s.end &&
+        s.end <= 13 &&
+        s.weeks.length > 0,
+    )
+  );
+}
+
 function coursesConflict(left: Course, right: Course) {
   if (isPlannedCourse(left) || isPlannedCourse(right)) return false;
   return left.schedules.some((a) =>
@@ -1392,6 +1408,7 @@ export default function CourseExplorer({
     nowTick.getTime() <
       new Date(termStartDate + 'T00:00:00').getTime() + 140 * 86400000;
   const isCurrentWeek = inTerm && week === currentWeek;
+  const [freeFirst, setFreeFirst] = useState(false);
   const [peekId, setPeekId] = useState('');
   function setQuery(query: string) {
     setSelectionMessage('');
@@ -3086,21 +3103,19 @@ export default function CourseExplorer({
   }
 
   function getConflictAlternatives(source: Course) {
-    const baseName = courseFamilyKey(source);
-    return initialCourses.filter((candidate) => {
-      if (
-        candidate.id === source.id ||
-        courseFamilyKey(candidate) !== baseName
-      ) {
-        return false;
-      }
-      return selectedCourses.every(
-        (selected) =>
-          selected.id === source.id ||
-          selected.id === candidate.id ||
-          !coursesConflict(candidate, selected),
-      );
-    });
+    const family = courseFamilyKey(source);
+    // A pending replacement displaces the existing section, never a different course.
+    const others = selectedCourses.filter((c) => courseFamilyKey(c) !== family);
+    return initialCourses
+      .filter(
+        (candidate) =>
+          candidate.id !== source.id &&
+          !selectedIds.includes(candidate.id) &&
+          courseFamilyKey(candidate) === family &&
+          hasKnownMeetings(candidate) &&
+          !others.some((c) => coursesConflict(candidate, c)),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
   }
 
   function clearFilters() {
@@ -3539,6 +3554,8 @@ export default function CourseExplorer({
   const trialConflicts = trial
     ? selectedCourses.filter((c) => c !== previous && coursesConflict(c, trial))
     : [];
+  const trialAlternatives =
+    trial && trialConflicts.length ? getConflictAlternatives(trial) : [];
   const nominalCredits = selectedCourses.reduce((sum, c) => sum + c.credits, 0);
   const required = programChecks.filter((c) =>
     c.id.startsWith('fall-required-'),
@@ -3680,6 +3697,18 @@ export default function CourseExplorer({
         courseFamilyKey(c) !== courseFamilyKey(course) &&
         coursesConflict(c, course),
     );
+  const sectionRows = sections
+    ? filteredCourses.map((course) => {
+        const peers = clashes(course);
+        return {
+          course,
+          peers,
+          rank: peers.length ? 2 : hasKnownMeetings(course) ? 0 : 1,
+        };
+      })
+    : [];
+  const availableSections = sectionRows.filter((row) => row.rank === 0).length;
+  if (freeFirst) sectionRows.sort((a, b) => a.rank - b.rank);
   function projected(course: Course) {
     const role = getCourseRoleEligibility(course, activePlan).status;
     const designation = replacing
@@ -3721,6 +3750,10 @@ export default function CourseExplorer({
     <LakePlanner
       current={inTerm ? currentWeek : null}
       compact={compact}
+      effective={semesterEligibleCredits}
+      minimum={programGaps.semesterMinimumTarget}
+      missingRequired={required.length}
+      conflictCount={conflictPairs.length}
       week={week}
       move={setWeek}
       preview={preview}
@@ -4403,7 +4436,7 @@ export default function CourseExplorer({
                               >
                                 <span>替换 {source.name}</span>
                                 <div>
-                                  {courses.slice(0, 4).map((candidate) => (
+                                  {courses.map((candidate) => (
                                     <button
                                       key={candidate.id}
                                       onClick={() => toggleCourse(candidate.id)}
@@ -4412,7 +4445,11 @@ export default function CourseExplorer({
                                       换成 {candidate.name}
                                       <small>
                                         {candidate.schedules
-                                          .map((item) => item.periodText)
+                                          .map((s) =>
+                                            [s.periodText, s.weeksText, s.room]
+                                              .filter(Boolean)
+                                              .join(' '),
+                                          )
                                           .join('、')}
                                       </small>
                                     </button>
@@ -5003,8 +5040,22 @@ export default function CourseExplorer({
                                 '。'
                               : '所列时段均需上课。'}
                           </div>
-                          {filteredCourses.map((c) => {
-                            const peers = clashes(c);
+                          {availableSections < sectionRows.length && (
+                            <div className="section-sort">
+                              <span>{availableSections} 个班次无已知冲突</span>
+                              {availableSections > 0 && (
+                                <button
+                                  type="button"
+                                  aria-pressed={freeFirst}
+                                  onClick={() => setFreeFirst(!freeFirst)}
+                                >
+                                  <ArrowDownUp size={14} />
+                                  无冲突优先
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          {sectionRows.map(({ course: c, peers }) => {
                             return (
                               <div
                                 className="hs-class"
@@ -5041,8 +5092,8 @@ export default function CourseExplorer({
                                       ? '与' +
                                         peers.map((p) => p.name).join('、') +
                                         '冲突'
-                                      : c.schedules.length
-                                        ? '✓ 无冲突'
+                                      : hasKnownMeetings(c)
+                                        ? '✓ 无已知冲突'
                                         : '时间待定'}
                                 </small>
                               </div>
@@ -7359,7 +7410,7 @@ export default function CourseExplorer({
           )}
           {trial && (
             <div>
-              <h3>
+              <h3 tabIndex={-1} data-proposed>
                 拟加入 · {trial.name}　{trial.teacher}
               </h3>
               <ScheduleLines schedules={trial.schedules} />
@@ -7378,9 +7429,48 @@ export default function CourseExplorer({
                 ))}
               </div>
             ))}
+          {trialAlternatives.length > 0 && (
+            <details className="switch-options">
+              <summary>
+                同课另有 {trialAlternatives.length} 个无已知冲突的班次
+              </summary>
+              <p>点选后先核对时间，确认后再更新课表。</p>
+              {trialAlternatives.map((candidate) => (
+                <button
+                  key={candidate.id}
+                  type="button"
+                  onClick={(e) => {
+                    const dialog = e.currentTarget.closest('[role="dialog"]');
+                    setTrialId(candidate.id);
+                    requestAnimationFrame(() => {
+                      dialog?.scrollTo({ top: 0 });
+                      dialog
+                        ?.querySelector<HTMLElement>('h3[data-proposed]')
+                        ?.focus({ preventScroll: true });
+                    });
+                  }}
+                >
+                  <strong>
+                    {candidate.name}　{candidate.teacher}
+                    <ChevronRight size={16} />
+                  </strong>
+                  {candidate.schedules.map((s, i) => (
+                    <span key={i} className="option-meeting">
+                      <span>
+                        {s.day} {s.start}
+                        {s.end === s.start ? '' : '–' + s.end} 节
+                      </span>
+                      <span>{s.weeksText || formatWeekRanges(s.weeks)}</span>
+                      <span>{s.room || '地点待定'}</span>
+                    </span>
+                  ))}
+                </button>
+              ))}
+            </details>
+          )}
           {!trialConflicts.length && (
             <p>
-              {trial?.schedules.length
+              {trial && hasKnownMeetings(trial)
                 ? '与其余已选课无已知时间冲突'
                 : '上课时间待定'}
             </p>
@@ -7390,14 +7480,21 @@ export default function CourseExplorer({
               取消
             </Button>
             <Button
+              variant={trialConflicts.length ? 'outline' : 'default'}
+              className={trialConflicts.length ? 'accept-clash' : ''}
               onClick={() => {
+                if (workspaceMode === 'catalog') setPeekId(trialId);
+                else if (trial && trial.id !== peekId)
+                  setWeek(previewWeek(week, trial.schedules, []));
                 toggleCourse(trialId, true);
                 setTrialId('');
               }}
             >
               {trialConflicts.length
                 ? '保留冲突并' + (previous ? '换班' : '加入')
-                : '确认换班'}
+                : previous
+                  ? '确认换班'
+                  : '确认加入'}
             </Button>
           </DialogFooter>
         </DialogContent>
