@@ -14,6 +14,15 @@ import {
   Database,
   BookOpenText,
 } from 'lucide-react';
+import { PlanStudio } from './plan-studio';
+import {
+  PLAN_STORAGE_KEY,
+  firstShelf,
+  parseChoices,
+  validBook,
+  type PlanBook,
+  type Draft,
+} from './plan-book';
 import { LakePlanner } from './lake-planner';
 import { WeekBoard } from './week-board';
 import { LakeMark, WeekMap } from './campus';
@@ -259,7 +268,7 @@ const ENGLISH_EXEMPTION_STORAGE_KEY = 'hias-english-exemption-v1';
 const ACTIVE_PROGRAM_STORAGE_KEY = 'hias-active-program-v1';
 const INITIAL_SETTINGS_STORAGE_KEY = 'hias-initial-settings-completed-v1';
 const LEGACY_SELECTED_STORAGE_KEY = 'ucas-hangzhou-selected';
-const BACKUP_VERSION = 4;
+const BACKUP_VERSION = 5;
 const EMPTY_SELECTED_IDS: string[] = [];
 const EMPTY_DESIGNATIONS: Record<string, CourseDesignation> = {};
 
@@ -352,6 +361,7 @@ type WebMcpContext = {
 };
 
 type BackupPayload = {
+  planBook?: PlanBook;
   version: number;
   app: 'HIAS-CSA';
   savedAt: string;
@@ -1234,6 +1244,9 @@ export default function CourseExplorer({
 }) {
   const [customDatasets, setCustomDatasets] = useState<CourseDataset[]>([]);
   const [activeTermId, setActiveTermId] = useState(DEFAULT_TERM_ID);
+  const [remoteRevision, setRemoteRevision] = useState(0);
+  const [planBook, setPlanBook] = useState<PlanBook>({});
+  const [saveFailed, setSaveFailed] = useState(false);
   const [selectedByTerm, setSelectedByTerm] = useState<
     Record<string, string[]>
   >({});
@@ -1609,6 +1622,16 @@ export default function CourseExplorer({
   const selectedIds = selectedByTerm[activeTermId] ?? EMPTY_SELECTED_IDS;
   const activeDesignations =
     designationsByTerm[activeTermId] ?? EMPTY_DESIGNATIONS;
+  const shelf = Object.hasOwn(planBook, activeTermId)
+    ? planBook[activeTermId]
+    : firstShelf;
+  const activeDraft: Draft = {
+    id: shelf.id,
+    name: shelf.name,
+    ids: selectedIds,
+    marks: activeDesignations,
+  };
+  const drafts = [activeDraft, ...shelf.others];
   const allSelectedCourses = useMemo(() => {
     const selected: Course[] = [];
     availableDatasets.forEach((dataset) => {
@@ -1892,8 +1915,10 @@ export default function CourseExplorer({
       setCustomProgramPlans(parsedProgramPlans);
       setActiveTermId(nextActiveTerm ?? DEFAULT_TERM_ID);
       if (nextActiveTerm && nextActiveTerm !== DEFAULT_TERM_ID) setWeek(1);
-      setSelectedByTerm(parsedSelections);
-      setDesignationsByTerm(parsedDesignations);
+      const saved = parseChoices(window.localStorage.getItem(PLAN_STORAGE_KEY));
+      setPlanBook(saved?.book ?? {});
+      setSelectedByTerm(saved?.selections ?? parsedSelections);
+      setDesignationsByTerm(saved?.marks ?? parsedDesignations);
       setHistoricalRecords(parsedHistoricalRecords);
       setEnglishExemptionStatus(parsedExemption);
       setStorageReady(true);
@@ -1916,17 +1941,28 @@ export default function CourseExplorer({
 
   useEffect(() => {
     if (!storageReady) return;
-    persistStorage([
+    // Keep the active course IDs and the shelf in one atomic snapshot.
+    // The original entries remain mirrors for existing offline versions.
+    const saved = persistStorage([
+      [
+        PLAN_STORAGE_KEY,
+        JSON.stringify({
+          book: planBook,
+          selections: selectedByTerm,
+          marks: designationsByTerm,
+        }),
+      ],
       [SELECTED_BY_TERM_STORAGE_KEY, JSON.stringify(selectedByTerm)],
-    ]);
-  }, [persistStorage, selectedByTerm, storageReady]);
-
-  useEffect(() => {
-    if (!storageReady) return;
-    persistStorage([
       [DESIGNATIONS_BY_TERM_STORAGE_KEY, JSON.stringify(designationsByTerm)],
     ]);
-  }, [designationsByTerm, persistStorage, storageReady]);
+    queueMicrotask(() => setSaveFailed(!saved));
+  }, [
+    persistStorage,
+    planBook,
+    selectedByTerm,
+    designationsByTerm,
+    storageReady,
+  ]);
 
   useEffect(() => {
     if (!storageReady) return;
@@ -1962,21 +1998,20 @@ export default function CourseExplorer({
                 : 1,
             );
           }
-        } else if (
-          event.key === SELECTED_BY_TERM_STORAGE_KEY &&
-          event.newValue
-        ) {
-          const parsed = JSON.parse(event.newValue);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            setSelectedByTerm(parsed);
-          }
-        } else if (
-          event.key === DESIGNATIONS_BY_TERM_STORAGE_KEY &&
-          event.newValue
-        ) {
-          const parsed = JSON.parse(event.newValue);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            setDesignationsByTerm(parsed);
+        } else if (event.key === PLAN_STORAGE_KEY && event.newValue) {
+          if (window.localStorage.getItem(PLAN_STORAGE_KEY) !== event.newValue)
+            return;
+          const saved = parseChoices(event.newValue);
+          if (saved) {
+            setRemoteRevision((n) => n + 1);
+            setPlanBook(saved.book);
+            setSelectedByTerm(saved.selections);
+            setDesignationsByTerm(saved.marks);
+            setUndoSelection(null);
+            setTrialId('');
+            setClearDialogOpen(false);
+            setPendingRecommendation(null);
+            setSelectionMessage('');
           }
         } else if (event.key === PROGRAM_PLANS_STORAGE_KEY && event.newValue) {
           const parsed = JSON.parse(event.newValue);
@@ -2125,15 +2160,39 @@ export default function CourseExplorer({
         previousSelectedIds,
         designationsByTerm[dataset.id] ?? {},
       );
+      const remapped = planBook[dataset.id]?.others.map((d) => {
+        const result = reconcileCourseUpdate(
+          previousDataset?.courses ?? [],
+          dataset.courses,
+          d.ids,
+          d.marks,
+        );
+        return {
+          draft: { ...d, ids: result.selectedIds, marks: result.designations },
+          choices: result.sectionChoices.map((c) => d.name + ' · ' + c),
+        };
+      });
+      const choices = [
+        ...update.sectionChoices,
+        ...(remapped?.flatMap((d) => d.choices) ?? []),
+      ];
       if (
-        update.sectionChoices.length &&
+        choices.length &&
         !window.confirm(
           '以下原计划课程对应多个正式班次。若继续，将暂选以下班次，请导入后核对时间或使用换班：\n' +
-            update.sectionChoices.join('\n') +
+            choices.join('\n') +
             '\n是否继续导入？',
         )
       )
         return;
+      if (remapped)
+        setPlanBook((current) => ({
+          ...current,
+          [dataset.id]: {
+            ...current[dataset.id],
+            others: remapped.map((d) => d.draft),
+          },
+        }));
       const updatedDataset = { ...dataset, courses: update.courses };
       const restoredIds = update.selectedIds;
       setDesignationsByTerm((current) => ({
@@ -3182,7 +3241,7 @@ export default function CourseExplorer({
     setSelectedIdsForActive([]);
     setDesignationsByTerm((current) => ({ ...current, [activeTermId]: {} }));
     setClearDialogOpen(false);
-    setSelectionMessage('已清空「' + activeTermDisplayLabel + '」的已选课程');
+    setSelectionMessage('已清空「' + shelf.name + '」的已选课程');
   }
 
   function exportSelected() {
@@ -3241,6 +3300,7 @@ export default function CourseExplorer({
   function exportBackup() {
     const payload: BackupPayload = {
       version: BACKUP_VERSION,
+      planBook,
       app: 'HIAS-CSA',
       savedAt: new Date().toISOString(),
       activeTermId,
@@ -3254,7 +3314,7 @@ export default function CourseExplorer({
     };
     downloadJson(`HIAS-CSA-备份-v${BACKUP_VERSION}.json`, payload);
     setDataManagementMessage(
-      '备份已导出，包含选课、属性、培养方案、历史记录和免修状态。',
+      '备份已导出，包含各学期全部选课方案、属性、培养方案、历史记录和免修状态。',
     );
     setDataManagementError('');
   }
@@ -3266,10 +3326,11 @@ export default function CourseExplorer({
       value.app !== 'HIAS-CSA' ||
       (value.version !== 2 &&
         value.version !== 3 &&
+        value.version !== 4 &&
         value.version !== BACKUP_VERSION)
     ) {
       throw new Error(
-        `仅支持 HIAS-CSA v2、v3 或 v${BACKUP_VERSION} 备份文件。`,
+        `仅支持 HIAS-CSA v2、v3、v4 或 v${BACKUP_VERSION} 备份文件。`,
       );
     }
     if (
@@ -3333,6 +3394,11 @@ export default function CourseExplorer({
     ) {
       throw new Error('备份中的选课、培养方案或历史记录格式不完整。');
     }
+    if (
+      (value.version === BACKUP_VERSION || value.planBook !== undefined) &&
+      !validBook(value.planBook)
+    )
+      throw new Error('备份中的多套选课方案不完整或重名。');
     return value as BackupPayload;
   }
 
@@ -3349,7 +3415,13 @@ export default function CourseExplorer({
           dataset.courses.map((course) => course.id),
         ),
       );
-      const importedSelected = Object.values(payload.selectedByTerm).flat();
+      const archived = Object.values(payload.planBook ?? {}).flatMap(
+        (s) => s.others,
+      );
+      const importedSelected = [
+        ...Object.values(payload.selectedByTerm).flat(),
+        ...archived.flatMap((d) => d.ids),
+      ];
       const unmatched = importedSelected.filter(
         (id) => !currentCourseIds.has(id),
       );
@@ -3363,6 +3435,7 @@ export default function CourseExplorer({
       setRestorePreview({
         payload,
         summary: [
+          `将覆盖本机全部选课方案，备份含 ${archived.length} 套非当前方案。请先导出本机备份。`,
           `将新增 ${added} 个课程数据集，替换 ${replaced} 个同名数据集。`,
           `将恢复 ${importedSelected.length} 条按学期保存的选课记录。`,
           unmatched.length
@@ -3392,6 +3465,8 @@ export default function CourseExplorer({
         ? payload.activeTermId
         : DEFAULT_TERM_ID,
     );
+    setPlanBook(payload.planBook ?? {});
+    setPeekId('');
     setSelectedByTerm(payload.selectedByTerm);
     setDesignationsByTerm(payload.designationsByTerm);
     setCustomProgramPlans(payload.programPlans);
@@ -3838,12 +3913,89 @@ export default function CourseExplorer({
       ]}
     />
   );
+  function changeDrafts(next: Draft[]) {
+    const [active, ...others] = next;
+    setPlanBook((current) => ({
+      ...current,
+      [activeTermId]: { id: active.id, name: active.name, others },
+    }));
+    if (active.id === shelf.id) return;
+    setSelectedByTerm((current) => ({
+      ...current,
+      [activeTermId]: active.ids,
+    }));
+    setDesignationsByTerm((current) => ({
+      ...current,
+      [activeTermId]: active.marks,
+    }));
+    setPeekId('');
+    setTrialId('');
+    setUndoSelection(null);
+    setPendingRecommendation(null);
+    setConflictsOpen(false);
+    if (onlySelected && !active.ids.length) clearFilters();
+    setSelectionMessage('已切换到「' + active.name + '」');
+  }
+  function inspectDraft(d: Draft) {
+    const courses = initialCourses.filter((c) => d.ids.includes(c.id));
+    const conflicts = courses.flatMap((c, i) =>
+      courses
+        .slice(i + 1)
+        .filter((other) => coursesConflict(c, other))
+        .map(
+          (other) =>
+            c.name +
+            ' 与 ' +
+            other.name +
+            ' 冲突 · ' +
+            getConflictSlots(c, other).map(formatConflictSlot).join('、'),
+        ),
+    );
+    const combined = availableDatasets.flatMap((dataset) =>
+      dataset.id === activeTermId
+        ? courses
+        : dataset.courses
+            .filter((c) => selectedByTerm[dataset.id]?.includes(c.id))
+            .map(normalizeCourseForApp),
+    );
+    const gaps = calculateProgramGaps({
+      selectedCourses: combined,
+      semesterCourses: courses,
+      designations: { ...allSelectedDesignations, ...d.marks },
+      historicalRecords,
+      exemptionStatus: englishExemptionStatus,
+      plan: activePlan,
+      termLabel: activeDataset.label,
+      futureCourses: futureSpringCourses,
+    });
+    const requiredCount = getProgramChecks({
+      selectedCourses: courses,
+      designations: d.marks,
+      historicalRecords,
+      plan: activePlan,
+      gaps,
+      termId: activeTermId,
+      conflictCount: conflicts.length,
+    }).filter((c) => c.id.startsWith('fall-required-')).length;
+    return {
+      effective: gaps.semesterCredits,
+      required: requiredCount,
+      conflicts,
+      exams: courses.map((c) => getExamBucket(c.examMode)),
+      items: courses.map((course) => ({
+        course,
+        label: designationLabel(
+          getCourseDesignation(course, d.marks, activePlan),
+        ),
+      })),
+    };
+  }
   const selectionPanel = (
     <aside className="selection-sidebar" aria-label="本学期选课方案">
       <div className="plan-sky">
         <LakeMark />
         <div className="side-line">
-          <h2>我的预选方案</h2>
+          <h2>{shelf.name}</h2>
           <span className="save-dot">
             {!storageReady
               ? '正在恢复'
@@ -4101,7 +4253,7 @@ export default function CourseExplorer({
         onClick={() => setClearDialogOpen(true)}
       >
         <Trash2 />
-        清空当前学期
+        清空当前方案
       </button>
     </aside>
   );
@@ -4364,6 +4516,18 @@ export default function CourseExplorer({
               </button>
             </div>
           </div>
+          {view === 'courses' && (
+            <PlanStudio
+              key={activeTermId + ':' + remoteRevision}
+              plans={drafts}
+              term={activeTermDisplayLabel}
+              ready={storageReady}
+              failed={saveFailed}
+              week={week}
+              inspect={inspectDraft}
+              commit={changeDrafts}
+            />
+          )}
           {(dataMessage || dataError) && view !== 'data' && (
             <div
               className={'workspace-feedback ' + (dataError ? 'is-error' : '')}
@@ -5011,7 +5175,7 @@ export default function CourseExplorer({
                             onClick={() => setClearDialogOpen(true)}
                           >
                             <Trash2 />
-                            清空本学期
+                            清空当前方案
                           </Button>
                         </div>
                       )}
@@ -7607,10 +7771,10 @@ export default function CourseExplorer({
       <AlertDialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>清空当前学期的选课？</AlertDialogTitle>
+            <AlertDialogTitle>清空「{shelf.name}」的选课？</AlertDialogTitle>
             <AlertDialogDescription>
               将移除「{activeDataset.label}」的 {selectedCourses.length}{' '}
-              门预选课程及其学位属性。其他学期和历史已修记录会保留。
+              门预选课程及其学位属性。其他方案、其他学期和历史已修记录会保留。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -10,6 +10,7 @@
 @import './fusion.css';
 @import './headers.css';
 @import './studio.css';
+@import './plan-studio.css';
 
 @custom-variant dark (&:is(.dark *));
 
