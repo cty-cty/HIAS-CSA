@@ -38,7 +38,9 @@ export function LakePlanner({
   credits,
   goals,
   impact,
-  compact = false,
+  openDrafts,
+  canCompare,
+  cancelPreview,
 }: {
   courses: Course[];
   preview?: Course;
@@ -65,7 +67,9 @@ export function LakePlanner({
   credits: number;
   goals: [string, number, number | null, () => void][];
   impact: string;
-  compact?: boolean;
+  openDrafts: () => void;
+  canCompare: boolean;
+  cancelPreview: () => void;
 }) {
   const pct = (n: number, max: number) =>
     Math.min(100, (100 * n) / (max || 1)) + '%';
@@ -75,11 +79,11 @@ export function LakePlanner({
       style={{
         background: target
           ? 'conic-gradient(' +
-            (compact ? '#f3cf87' : '#155f4b') +
+            '#155f4b' +
             ' ' +
             pct(total, target) +
             ',#dea456 0 ' +
-            pct(compact ? total : next, target) +
+            pct(next, target) +
             ',#e9f0ec 0)'
           : undefined,
       }}
@@ -88,7 +92,7 @@ export function LakePlanner({
         <b>
           {total} {target !== null && <small>/ {target}</small>}
         </b>
-        {!compact && <span>预计累计</span>}
+        <span>预计累计</span>
       </div>
     </div>
   );
@@ -103,24 +107,6 @@ export function LakePlanner({
     : missingRequired
       ? '必修待选 ' + missingRequired + ' 门'
       : '查看明细';
-  if (compact)
-    return (
-      <div className="hs-mini">
-        {ring}
-        <button onClick={plan}>
-          <b>
-            已选 {courses.length} 门，合计 {credits} 学分
-          </b>
-          <small>{semesterLine}</small>
-          <small className="semester-next">{attention} ›</small>
-        </button>
-        <button onClick={open}>
-          <CalendarDays />
-          {preview ? '查看试排' : '查看课表'}
-          <ChevronRight />
-        </button>
-      </div>
-    );
   const events = [...courses, ...(preview ? [preview] : [])]
     .flatMap((c, i) =>
       c.id === replacing
@@ -157,17 +143,40 @@ export function LakePlanner({
     for (let j = first; j < last; j++) events[j].lanes = ends.length;
     first = last;
   }
+  const occupied = new Set(events.map((e) => e.s.dayIndex));
+  const free = days.filter((_, index) => !occupied.has(index));
   return (
     <aside className="hs-side">
+      <div className="term-progress">
+        <div>
+          <button className="studio-total" onClick={plan}>
+            <b>已选</b>　{courses.length} 门 · {credits} 学分
+          </button>
+          <button onClick={openDrafts}>
+            {canCompare ? '方案对比' : '管理方案'} ↗
+          </button>
+        </div>
+        {minimum !== null && minimum > 0 && (
+          <div className="term-meter">
+            <i style={{ width: pct(effective, minimum) }} />
+          </div>
+        )}
+        <button onClick={plan}>
+          <span>{semesterLine}</span>
+          <span>{attention} ›</span>
+        </button>
+      </div>
       <div className="hs-box hs-week">
         <div className="hs-head">
           <button onClick={open}>
             <CalendarDays />
             {preview ? '试排课表' : '我的课表'}
           </button>
-          <button className="studio-total" onClick={plan}>
-            {courses.length} 门 · {credits} 学分
-          </button>
+          {preview && (
+            <button className="stop-trial" onClick={cancelPreview}>
+              退出试排
+            </button>
+          )}
           <div className="hs-picker">
             <button
               aria-label="上一周"
@@ -326,6 +335,12 @@ export function LakePlanner({
             );
           })}
         </div>
+        <p className="week-summary">
+          第 {week} 周 · {occupied.size} 天有课
+          {free.length > 0 &&
+            occupied.size > 0 &&
+            '　｜　' + free.map((d) => '周' + d).join('、') + ' 无课'}
+        </p>
       </div>
       <div className="hs-box hs-progress">
         <div className="hs-head">

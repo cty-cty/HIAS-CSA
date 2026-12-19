@@ -9,6 +9,9 @@ import {
 import { doctoralProfessionalLevel } from './credit-model';
 import {
   Menu,
+  Moon,
+  Sun,
+  Monitor,
   CircleHelp,
   LibraryBig,
   Database,
@@ -1297,14 +1300,35 @@ export default function CourseExplorer({
   const [menuOpen, setMenuOpen] = useState(false);
   const [themeTone, setThemeTone] = useState<'ink' | 'blue'>('ink');
   const [darkMode, setDarkMode] = useState(false);
+  const [followSystem, setFollowSystem] = useState(true);
+  const [sheetTrial, setSheetTrial] = useState(false);
+  useEffect(() => {
+    if (!sheetTrial) return;
+    const narrow = window.matchMedia('(max-width:1024px)');
+    const dismiss = () => {
+      if (!narrow.matches) setSheetTrial(false);
+    };
+    narrow.addEventListener('change', dismiss);
+    return () => narrow.removeEventListener('change', dismiss);
+  }, [sheetTrial]);
+  const [draftMode, setDraftMode] = useState<'manage' | 'compare' | null>(null);
+  useEffect(() => {
+    if (!followSystem) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => setDarkMode(media.matches);
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [followSystem]);
   const [themeReady, setThemeReady] = useState(false);
   useEffect(() => {
     let tone: 'ink' | 'blue' = 'ink';
-    let dark = false;
+    let dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    let system = true;
     try {
       const storedTone = window.localStorage.getItem('hias-theme-v1');
       if (storedTone === 'blue' || storedTone === 'ink') tone = storedTone;
       const storedDark = window.localStorage.getItem('hias-dark-v1');
+      system = storedDark !== 'dark' && storedDark !== 'light';
       if (storedDark === 'dark') dark = true;
       else if (storedDark === 'light') dark = false;
       else dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
@@ -1318,6 +1342,7 @@ export default function CourseExplorer({
     // 不用 requestAnimationFrame：页面在后台标签时 rAF 不触发，主题会不生效。
     const timer = window.setTimeout(() => {
       setThemeTone(tone);
+      setFollowSystem(system);
       setDarkMode(dark);
       setThemeReady(true);
     }, 0);
@@ -1332,11 +1357,14 @@ export default function CourseExplorer({
       if (!new URLSearchParams(window.location.search).get('theme')) {
         window.localStorage.setItem('hias-theme-v1', themeTone);
       }
-      window.localStorage.setItem('hias-dark-v1', darkMode ? 'dark' : 'light');
+      window.localStorage.setItem(
+        'hias-dark-v1',
+        followSystem ? 'system' : darkMode ? 'dark' : 'light',
+      );
     } catch {
       // 写入失败不影响本次会话
     }
-  }, [themeTone, darkMode, themeReady]);
+  }, [themeTone, darkMode, themeReady, followSystem]);
   const headerTheme = darkMode ? 'J' : 'H';
   const [setupDismissed, dismissSetup] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
@@ -1990,6 +2018,8 @@ export default function CourseExplorer({
             TERM_TEMPLATE_IDS.has(event.newValue) ||
             customDatasets.some((dataset) => dataset.id === event.newValue);
           if (valid) {
+            setSheetTrial(false);
+            setDraftMode(null);
             setActiveTermId(event.newValue);
             setPeekId('');
             setWeek(
@@ -2003,6 +2033,8 @@ export default function CourseExplorer({
             return;
           const saved = parseChoices(event.newValue);
           if (saved) {
+            setSheetTrial(false);
+            setDraftMode(null);
             setRemoteRevision((n) => n + 1);
             setPlanBook(saved.book);
             setSelectedByTerm(saved.selections);
@@ -3005,6 +3037,7 @@ export default function CourseExplorer({
       setTrialId(id);
       return;
     }
+    setSheetTrial(false);
     if (sameCourse && !removing) {
       if (workspaceMode === 'timetable') setPeekId('');
       commitReplacement(sameCourse.id, id);
@@ -3105,6 +3138,7 @@ export default function CourseExplorer({
   }
 
   function setView(nextView: typeof view) {
+    setSheetTrial(false);
     setSelectionMessage('');
     if (
       view === 'courses' &&
@@ -3186,6 +3220,7 @@ export default function CourseExplorer({
       : catalogNavigation.current.scrollY;
   }
   function showCatalog() {
+    setSheetTrial(false);
     setSelectionMessage('');
     setMenuOpen(false);
     setMobilePlanOpen(false);
@@ -3203,8 +3238,10 @@ export default function CourseExplorer({
     );
     setPeekId(course.id);
     setWeek(previewWeek(week, course.schedules, conflicts));
-    if (window.matchMedia('(max-width:1024px)').matches) showTimetable();
-    else {
+    if (window.matchMedia('(max-width:1024px)').matches) {
+      setMobilePlanOpen(false);
+      setSheetTrial(true);
+    } else {
       setMobilePlanOpen(false);
       document.querySelector('.hs-week')?.scrollIntoView({ block: 'nearest' });
     }
@@ -3220,6 +3257,8 @@ export default function CourseExplorer({
   }
 
   function switchTerm(termId: string) {
+    setSheetTrial(false);
+    setDraftMode(null);
     dispatchCatalog({ type: 'term', termId, scrollY: currentCatalogScroll() });
     setConflictsOpen(false);
     setTrialId('');
@@ -3821,10 +3860,12 @@ export default function CourseExplorer({
         slots: getConflictSlots(preview, c),
       }))
     : [];
-  const planner = (compact = false) => (
+  const planner = (inSheet = false) => (
     <LakePlanner
       current={inTerm ? currentWeek : null}
-      compact={compact}
+      openDrafts={() => setDraftMode(drafts.length > 1 ? 'compare' : 'manage')}
+      canCompare={drafts.length > 1}
+      cancelPreview={() => setPeekId('')}
       effective={semesterEligibleCredits}
       minimum={programGaps.semesterMinimumTarget}
       missingRequired={required.length}
@@ -3847,7 +3888,7 @@ export default function CourseExplorer({
               .join(' / ')
           : ''
       }
-      back={showCatalog}
+      back={inSheet ? () => setSheetTrial(false) : showCatalog}
       suggestedWeek={
         preview
           ? previewWeek(
@@ -3860,17 +3901,11 @@ export default function CourseExplorer({
           : week
       }
       detail={setDetailCourse}
-      find={(dayIndex, n) =>
-        jumpToCourses({ slot: { week, dayIndex, start: n, end: n } })
-      }
-      open={
-        compact
-          ? () => {
-              if (preview) tryCourse(preview);
-              else showTimetable();
-            }
-          : () => setTimetableOpen(true)
-      }
+      find={(dayIndex, n) => {
+        setSheetTrial(false);
+        jumpToCourses({ slot: { week, dayIndex, start: n, end: n } });
+      }}
+      open={() => setTimetableOpen(true)}
       guide={() => setView('guide')}
       plan={() => setMobilePlanOpen(true)}
       add={() => preview && toggleCourse(preview.id)}
@@ -4389,20 +4424,54 @@ export default function CourseExplorer({
               </svg>{' '}
               HIAS <b>选课助手</b>
             </button>
-            <select
-              className="art-switch"
-              aria-label="界面主题"
-              value={themeTone + (darkMode ? '-dark' : '')}
-              onChange={(e) => {
-                setDarkMode(e.target.value.endsWith('-dark'));
-                setThemeTone(e.target.value.startsWith('ink') ? 'ink' : 'blue');
-              }}
-            >
-              <option value="ink">湖山墨绿</option>
-              <option value="blue">学院蓝</option>
-              <option value="ink-dark">松林夜色</option>
-              <option value="blue-dark">深蓝夜色</option>
-            </select>
+            {view === 'courses' && (
+              <PlanStudio
+                key={activeTermId + ':' + remoteRevision}
+                plans={drafts}
+                mode={draftMode}
+                setMode={setDraftMode}
+                term={activeTermDisplayLabel}
+                ready={storageReady}
+                week={week}
+                inspect={inspectDraft}
+                commit={changeDrafts}
+              />
+            )}
+            <label className="mode-picker" title="界面主题">
+              {followSystem ? <Monitor /> : darkMode ? <Moon /> : <Sun />}
+              <select
+                className="art-switch"
+                aria-label="界面主题"
+                value={
+                  followSystem
+                    ? 'system'
+                    : themeTone + (darkMode ? '-dark' : '')
+                }
+                onChange={(e) => {
+                  const system = e.target.value === 'system';
+                  setFollowSystem(system);
+                  setDarkMode(
+                    system
+                      ? window.matchMedia('(prefers-color-scheme: dark)')
+                          .matches
+                      : e.target.value.endsWith('-dark'),
+                  );
+                  if (system) {
+                    setThemeTone('ink');
+                    return;
+                  }
+                  setThemeTone(
+                    e.target.value.startsWith('ink') ? 'ink' : 'blue',
+                  );
+                }}
+              >
+                <option value="system">跟随系统</option>
+                <option value="ink">湖山晨曦</option>
+                <option value="blue">学院蓝</option>
+                <option value="ink-dark">星夜研学</option>
+                <option value="blue-dark">深蓝夜色</option>
+              </select>
+            </label>
             <button
               className="hs-menu"
               aria-label="导航菜单"
@@ -4463,11 +4532,7 @@ export default function CourseExplorer({
             </div>
           </div>
           <div className="hs-lake">
-            <div className="art-kicker">
-              <span>UCAS</span>
-              <i />
-              杭州高等研究院
-            </div>
+            <div className="art-kicker">中国科学院大学　 杭州高等研究院</div>
             <div className="art-motto">博学笃志　格物明德</div>
             <h1>
               {view === 'courses'
@@ -4479,7 +4544,6 @@ export default function CourseExplorer({
                     ? '已选课程'
                     : '课程目录'
                 : navigation.find((item) => item.value === view)?.label}
-              <small>双浦</small>
             </h1>
             <div className="campus-context">
               <label>
@@ -4516,17 +4580,10 @@ export default function CourseExplorer({
               </button>
             </div>
           </div>
-          {view === 'courses' && (
-            <PlanStudio
-              key={activeTermId + ':' + remoteRevision}
-              plans={drafts}
-              term={activeTermDisplayLabel}
-              ready={storageReady}
-              failed={saveFailed}
-              week={week}
-              inspect={inspectDraft}
-              commit={changeDrafts}
-            />
+          {saveFailed && view === 'courses' && (
+            <p className="workspace-feedback is-error" role="alert">
+              保存失败，请导出备份
+            </p>
           )}
           {(dataMessage || dataError) && view !== 'data' && (
             <div
@@ -4667,7 +4724,6 @@ export default function CourseExplorer({
                     </div>
                   ) : (
                     <>
-                      {!sections && planner(true)}
                       {onlySelected && (
                         <div className="catalog-tools">
                           <button
@@ -4790,7 +4846,8 @@ export default function CourseExplorer({
                                   else e.currentTarget.blur();
                                 }
                               }}
-                              placeholder="搜课程、教师、编码或教室"
+                              placeholder="课程、教师或教室"
+                              title="搜索课程、教师、编码或教室"
                               value={query}
                               onChange={(event) => setQuery(event.target.value)}
                               enterKeyHint="search"
@@ -5374,7 +5431,9 @@ export default function CourseExplorer({
                                     onPointerEnter={(e) => {
                                       if (
                                         !selected &&
-                                        e.pointerType === 'mouse'
+                                        e.pointerType === 'mouse' &&
+                                        window.matchMedia('(min-width:1025px)')
+                                          .matches
                                       )
                                         setPeekId(course.id);
                                     }}
@@ -5382,7 +5441,14 @@ export default function CourseExplorer({
                                     <div className="entry-info">
                                       <h3>
                                         <button
-                                          onFocus={() => setPeekId(course.id)}
+                                          onFocus={() => {
+                                            if (
+                                              window.matchMedia(
+                                                '(min-width:1025px)',
+                                              ).matches
+                                            )
+                                              setPeekId(course.id);
+                                          }}
 
                                           onClick={() =>
                                             setDetailCourse(course)
@@ -5487,6 +5553,12 @@ export default function CourseExplorer({
                                       <small> 学分</small>
                                     </strong>
                                     <div className="entry-action">
+                                      {course.schedules.length > 1 && (
+                                        <small className="meeting-count">
+                                          {course.schedules.length}{' '}
+                                          个时段均须上课
+                                        </small>
+                                      )}
                                       {!comparison.mode && !selected && (
                                         <button
                                           className="phone-preview"
@@ -7265,7 +7337,35 @@ export default function CourseExplorer({
                 </section>
               ) : null}
             </TabsContent>
-            {view === 'courses' && planner()}
+            {view === 'courses' &&
+              (sheetTrial && preview ? (
+                <Sheet
+                  open
+                  onOpenChange={(open) => {
+                    if (!open) setSheetTrial(false);
+                  }}
+                >
+                  <SheetContent
+                    side="bottom"
+                    className="trial-sheet"
+                    showCloseButton={false}
+                  >
+                    <SheetTitle className="sr-only">试排课表</SheetTitle>
+                    <SheetDescription className="sr-only">
+                      查看全部时段及冲突，返回选课保留原位置
+                    </SheetDescription>
+                    <div
+                      className="course-app workspace-redesigned campus lake-ui"
+                      data-art={headerTheme}
+                      data-mode="timetable"
+                    >
+                      {planner(true)}
+                    </div>
+                  </SheetContent>
+                </Sheet>
+              ) : (
+                planner()
+              ))}
           </div>
         </Tabs>
 
@@ -7317,10 +7417,18 @@ export default function CourseExplorer({
           课表
         </button>
         <button onClick={() => setMobilePlanOpen(true)}>
-          <ClipboardList />
-          已选 {selectedCourses.length} 门 · {formatCredits(nominalCredits)}{' '}
-          学分
-          <ChevronRight />
+          <b>
+            已选 {selectedCourses.length} 门 · {formatCredits(nominalCredits)}{' '}
+            学分
+          </b>
+          <small className="semester-next">
+            {conflictPairs.length
+              ? conflictPairs.length + ' 组冲突'
+              : required.length
+                ? '必修待选 ' + required.length + ' 门'
+                : '有效 ' + semesterEligibleCredits + ' 学分'}
+            　›
+          </small>
         </button>
         <button onClick={() => setView('guide')}>
           <GraduationCap />

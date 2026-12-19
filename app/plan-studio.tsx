@@ -26,7 +26,6 @@ type Props = {
   term: string;
   week: number;
   ready: boolean;
-  failed: boolean;
   inspect: (plan: Draft) => {
     items: CourseInfo[];
     effective: number;
@@ -45,9 +44,11 @@ function defaultName(plans: Draft[]) {
     if (!plans.some((d) => d.name === name)) return name;
   }
 }
-export function PlanStudio(props: Props) {
-  const { plans, ready, failed } = props;
-  const [mode, setMode] = useState<'manage' | 'compare' | null>(null);
+type PanelMode = 'manage' | 'compare' | null;
+export function PlanStudio(
+  props: Props & { mode: PanelMode; setMode: (m: PanelMode) => void },
+) {
+  const { plans, ready, mode, setMode } = props;
   return (
     <>
       <div className="draft-strip">
@@ -59,16 +60,6 @@ export function PlanStudio(props: Props) {
           <Layers size={17} />
           <strong>{plans[0].name}</strong>
           <ChevronDown size={14} />
-        </button>
-        <span>
-          {failed ? '保存失败，请导出备份' : plans.length + ' 套方案'}
-        </span>
-        <button
-          disabled={!ready}
-          onClick={() => setMode(plans.length > 1 ? 'compare' : 'manage')}
-        >
-          {plans.length > 1 ? <Columns2 size={16} /> : <Plus size={17} />}
-          {plans.length > 1 ? '方案对比' : '新建方案'}
         </button>
       </div>
       <Dialog
