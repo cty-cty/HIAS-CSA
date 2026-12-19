@@ -128,3 +128,35 @@ export function planLoad(items: Item[]) {
     peak: Math.max(...cells.map((row) => row.reduce((n, d) => n + d.size, 0))),
   };
 }
+
+// Compare teaching days, not meetings. The previous class counts only before a swap.
+export function weekChange(
+  courses: (Item & { id: string })[],
+  candidate: Item,
+  replacing: string | undefined,
+  week: number,
+) {
+  const before = new Set<number>(),
+    after = new Set<number>();
+  const collect = (course: Item, current: boolean, next: boolean) => {
+    for (const s of course.schedules) {
+      if (
+        !s.weeks.includes(week) ||
+        s.dayIndex < 0 ||
+        s.dayIndex > 6 ||
+        s.start < 1 ||
+        s.end < s.start ||
+        s.end > 13
+      )
+        continue;
+      if (current) before.add(s.dayIndex);
+      if (next) after.add(s.dayIndex);
+    }
+  };
+  for (const c of courses) collect(c, true, c.id !== replacing);
+  collect(candidate, false, true);
+  return {
+    added: [...after].filter((d) => !before.has(d)).sort((a, b) => a - b),
+    freed: [...before].filter((d) => !after.has(d)).sort((a, b) => a - b),
+  };
+}

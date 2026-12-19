@@ -8,6 +8,7 @@ import {
   TrendingUp,
   ArrowRight,
 } from 'lucide-react';
+import { weekChange } from './plan-book';
 import type { Course } from './course-explorer';
 
 const days = Array.from('一二三四五六日');
@@ -40,6 +41,7 @@ export function LakePlanner({
   impact,
   openDrafts,
   canCompare,
+  uncertain,
   cancelPreview,
 }: {
   courses: Course[];
@@ -69,6 +71,7 @@ export function LakePlanner({
   impact: string;
   openDrafts: () => void;
   canCompare: boolean;
+  uncertain: boolean;
   cancelPreview: () => void;
 }) {
   const pct = (n: number, max: number) =>
@@ -143,8 +146,22 @@ export function LakePlanner({
     for (let j = first; j < last; j++) events[j].lanes = ends.length;
     first = last;
   }
+  const previous = replacing
+    ? courses.find((c) => c.id === replacing)
+    : undefined;
   const occupied = new Set(events.map((e) => e.s.dayIndex));
-  const free = days.filter((_, index) => !occupied.has(index));
+  const weekdays = (indices: number[]) =>
+    indices.map((i) => '周' + days[i]).join('、');
+  const free = days.flatMap((_, i) => (occupied.has(i) ? [] : [i]));
+  const change = preview ? weekChange(courses, preview, replacing, week) : null;
+  const delta =
+    change &&
+    [
+      change.added.length ? '新增' + weekdays(change.added) : '',
+      change.freed.length ? '腾出' + weekdays(change.freed) : '',
+    ]
+      .filter(Boolean)
+      .join('，');
   return (
     <aside className="hs-side">
       <div className="term-progress">
@@ -245,6 +262,9 @@ export function LakePlanner({
         </div>
         {preview && (
           <section className="hs-under" aria-label="试排课程安排">
+            {previous && (
+              <p className="trial-previous">原班　{previous.name}</p>
+            )}
             {preview.schedules.map((s, i) => (
               <div key={i} className="trial-time">
                 <b>
@@ -261,7 +281,7 @@ export function LakePlanner({
               </button>
               <small>
                 {preview.credits} 学分
-                {preview.schedules.length > 1 ? ' · 全部时段均须上课' : ''}
+                {preview.schedules.length > 1 ? ' · 全部时段必到' : ''}
               </small>
               <button onClick={add}>
                 {replacing ? '换班' : clash ? '查看冲突' : '加入课表'}
@@ -328,19 +348,27 @@ export function LakePlanner({
                 <b>
                   {multiple && name.length > 4 ? name.slice(0, 3) + '…' : name}
                 </b>
-                {!multiple && name.length <= 8 && s.end - s.start >= 2 && (
+                {!multiple && name.length <= 8 && s.end - s.start >= 1 && (
                   <small>{s.room}</small>
                 )}
               </button>
             );
           })}
         </div>
-        <p className="week-summary">
-          第 {week} 周 · {occupied.size} 天有课
-          {free.length > 0 &&
-            occupied.size > 0 &&
-            '　｜　' + free.map((d) => '周' + d).join('、') + ' 无课'}
-        </p>
+        <div className="week-summary" aria-live="polite">
+          <b>
+            第 {week} 周 · {occupied.size} 天有课
+          </b>
+          {preview && (
+            <span>{uncertain ? '按已排时段统计' : delta || '上课日不变'}</span>
+          )}
+          {uncertain ? (
+            <small>有排课待定的课程，仅统计已知时段</small>
+          ) : (
+            free.length > 0 &&
+            occupied.size > 0 && <small>空闲日　{weekdays(free)}</small>
+          )}
+        </div>
       </div>
       <div className="hs-box hs-progress">
         <div className="hs-head">

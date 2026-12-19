@@ -11,7 +11,6 @@ import {
   Menu,
   Moon,
   Sun,
-  Monitor,
   CircleHelp,
   LibraryBig,
   Database,
@@ -3865,6 +3864,10 @@ export default function CourseExplorer({
       current={inTerm ? currentWeek : null}
       openDrafts={() => setDraftMode(drafts.length > 1 ? 'compare' : 'manage')}
       canCompare={drafts.length > 1}
+      uncertain={
+        selectedCourses.some((c) => !hasKnownMeetings(c)) ||
+        Boolean(preview && !hasKnownMeetings(preview))
+      }
       cancelPreview={() => setPeekId('')}
       effective={semesterEligibleCredits}
       minimum={programGaps.semesterMinimumTarget}
@@ -4030,7 +4033,20 @@ export default function CourseExplorer({
       <div className="plan-sky">
         <LakeMark />
         <div className="side-line">
-          <h2>{shelf.name}</h2>
+          {view === 'courses' ? (
+            <button
+              className="plan-choose"
+              onClick={() => {
+                setMobilePlanOpen(false);
+                setDraftMode('manage');
+              }}
+            >
+              <span>{shelf.name}</span>
+              <ChevronDown size={16} />
+            </button>
+          ) : (
+            <h2>{shelf.name}</h2>
+          )}
           <span className="save-dot">
             {!storageReady
               ? '正在恢复'
@@ -4074,6 +4090,21 @@ export default function CourseExplorer({
           确认培养方向与英语免修资格 <ChevronRight />
         </button>
       )}
+      <div className="plan-quick">
+        <button
+          onClick={() => {
+            setMobilePlanOpen(false);
+            setRecommendationDialogOpen(true);
+          }}
+        >
+          <Sparkles />
+          智能补全
+        </button>
+        <button disabled={!selectedCourses.length} onClick={exportSelected}>
+          <Download />
+          导出 CSV
+        </button>
+      </div>
       {programGaps.semesterExemptionCredits > 0 && (
         <p className="setup-note">
           学期有效学分含英语免修 +{programGaps.semesterExemptionCredits}
@@ -4191,21 +4222,6 @@ export default function CourseExplorer({
           </button>
         )}
       </section>
-      <div className="plan-quick">
-        <button
-          onClick={() => {
-            setMobilePlanOpen(false);
-            setRecommendationDialogOpen(true);
-          }}
-        >
-          <Sparkles />
-          智能补全
-        </button>
-        <button disabled={!selectedCourses.length} onClick={exportSelected}>
-          <Download />
-          导出 CSV
-        </button>
-      </div>
       {selectedCourses.length ? (
         <>
           <div className="selection-list-heading">
@@ -4437,8 +4453,11 @@ export default function CourseExplorer({
                 commit={changeDrafts}
               />
             )}
-            <label className="mode-picker" title="界面主题">
-              {followSystem ? <Monitor /> : darkMode ? <Moon /> : <Sun />}
+            <label
+              className="mode-picker"
+              title={followSystem ? '界面主题 · 跟随系统' : '界面主题'}
+            >
+              {darkMode ? <Moon /> : <Sun />}
               <select
                 className="art-switch"
                 aria-label="界面主题"
@@ -5300,7 +5319,7 @@ export default function CourseExplorer({
                                 </button>
                                 <button
                                   onClick={() => setPeekId(c.id)}
-                                  aria-label={'试排' + c.name}
+                                  aria-label={'选择班次时间 ' + c.name}
                                 >
                                   <CourseTimes course={c} />
                                 </button>

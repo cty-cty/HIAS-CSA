@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
-import { planLoad, parseChoices, validBook } from '../app/plan-book.ts';
+import {
+  weekChange,
+  planLoad,
+  parseChoices,
+  validBook,
+} from '../app/plan-book.ts';
 const draft = {
   id: 'b',
   name: '方案 B',
@@ -43,3 +48,28 @@ assert.equal(load.cells[0][0].size, 3);
 assert.equal(load.cells[1][0].size, 0);
 assert.equal(planLoad([]).peak, 0);
 console.log('方案备份、冲突去重、多时段和周次统计通过');
+
+const current = { id: 'old', credits: 2, schedules: [morning] };
+const swap = { credits: 2, schedules: [evening] };
+assert.deepEqual(weekChange([current], swap, 'old', 1), {
+  added: [5],
+  freed: [0],
+});
+assert.deepEqual(
+  weekChange([current, { ...current, id: 'stay' }], swap, 'old', 1),
+  { added: [5], freed: [] },
+);
+assert.deepEqual(weekChange([current], swap, 'old', 3), {
+  added: [],
+  freed: [0],
+});
+assert.deepEqual(
+  weekChange(
+    [],
+    { credits: 3, schedules: [morning, morning, evening] },
+    undefined,
+    1,
+  ),
+  { added: [0, 5], freed: [] },
+);
+console.log('换班前后上课日、同日去重和跨周差异通过');
