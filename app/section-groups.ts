@@ -49,3 +49,31 @@ export function slots(courses: Course[]) {
     ).values(),
   ];
 }
+
+// Match every token against one section so a teacher and a day cannot come from different classes.
+export function courseSearch(query: string) {
+  const words = query
+    .normalize('NFKC')
+    .toLowerCase()
+    .trim()
+    .replace(/英语\s+([a-z])(?=\s|$)/g, '英语$1')
+    .replace(/星期([一二三四五六日])/g, '周$1')
+    .split(/\s+/)
+    .filter(Boolean);
+  return (course: Course) => {
+    if (!words.length) return true;
+    const fields = [
+      course.name,
+      course.englishName,
+      course.code,
+      course.teacher,
+      course.college,
+      course.subject,
+      ...course.schedules.flatMap((s) => [s.room, s.day]),
+    ]
+      .join(' ')
+      .normalize('NFKC')
+      .toLowerCase();
+    return words.every((word) => fields.includes(word));
+  };
+}

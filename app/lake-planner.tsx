@@ -1,5 +1,6 @@
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Maximize2,
@@ -8,12 +9,63 @@ import {
   TrendingUp,
   ArrowRight,
 } from 'lucide-react';
+import { sectionNumber } from './section-groups';
 import { weekChange } from './plan-book';
 import type { Course } from './course-explorer';
 
 const days = Array.from('一二三四五六日');
 const periods = Array.from({ length: 13 }, (_, i) => i + 1);
+type TrialSwitcher = {
+  items: { course: Course; conflict: boolean }[];
+  select: (course: Course) => void;
+};
+function TrialClasses({
+  items,
+  select,
+  candidate,
+}: TrialSwitcher & { candidate: Course }) {
+  const index = items.findIndex((item) => item.course.id === candidate.id);
+  if (items.length < 2 || index < 0) return null;
+  const step = (n: number) =>
+    select(items[(index + n + items.length) % items.length].course);
+  return (
+    <div className="trial-classes" aria-label="切换试排班次">
+      <button aria-label="试排上一个班" onClick={() => step(-1)}>
+        <ChevronLeft />
+      </button>
+      <label>
+        <span>切换试排</span>
+        <b>
+          {sectionNumber(candidate)} · {candidate.teacher}
+        </b>
+        <ChevronDown />
+        <select
+          aria-label="选择试排班次"
+          value={candidate.id}
+          onChange={(e) => {
+            const item = items.find((x) => x.course.id === e.target.value);
+            if (item) select(item.course);
+          }}
+        >
+          {items.map(({ course: c, conflict }) => (
+            <option key={c.id} value={c.id}>
+              {sectionNumber(c)} · {c.teacher} ·{' '}
+              {c.schedules
+                .map((s) => s.day + ' ' + s.start + '–' + s.end + '节')
+                .join('、')}
+              {conflict ? ' · 冲突' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button aria-label="试排下一个班" onClick={() => step(1)}>
+        <ChevronRight />
+      </button>
+    </div>
+  );
+}
 export function LakePlanner({
+  switcher,
   current,
   effective,
   minimum,
@@ -44,6 +96,7 @@ export function LakePlanner({
   uncertain,
   cancelPreview,
 }: {
+  switcher?: TrialSwitcher;
   courses: Course[];
   preview?: Course;
   clash: string;
@@ -226,7 +279,15 @@ export function LakePlanner({
             </button>
           </div>
         </div>
-        <div className="hs-look" data-preview={!!preview} data-clash={!!clash}>
+        {preview && switcher && (
+          <TrialClasses {...switcher} candidate={preview} />
+        )}
+        <div
+          aria-live="polite"
+          className="hs-look"
+          data-preview={!!preview}
+          data-clash={!!clash}
+        >
           {preview ? (
             <>
               <button onClick={() => detail(preview)}>
@@ -263,7 +324,13 @@ export function LakePlanner({
         {preview && (
           <section className="hs-under" aria-label="试排课程安排">
             {previous && (
-              <p className="trial-previous">原班　{previous.name}</p>
+              <p className="trial-previous">
+                原班　{sectionNumber(previous) || previous.name} ·{' '}
+                {previous.teacher} ·{' '}
+                {previous.schedules
+                  .map((s) => s.day + ' ' + s.start + '–' + s.end + ' 节')
+                  .join('、')}
+              </p>
             )}
             {preview.schedules.map((s, i) => (
               <div key={i} className="trial-time">
@@ -284,7 +351,7 @@ export function LakePlanner({
                 {preview.schedules.length > 1 ? ' · 全部时段必到' : ''}
               </small>
               <button onClick={add}>
-                {replacing ? '换班' : clash ? '查看冲突' : '加入课表'}
+                {clash ? '查看冲突' : replacing ? '换班' : '加入课表'}
               </button>
             </div>
           </section>
@@ -328,7 +395,7 @@ export function LakePlanner({
                   gridRow: s.start + 1 + '/' + (s.end + 2),
                 }}
               >
-                原班 {previous.name.split('班-')[0]} {s.room}
+                原班 {sectionNumber(previous) || previous.name} {s.room}
               </del>
             ) : null,
           )}
@@ -370,7 +437,21 @@ export function LakePlanner({
                 onClick={() => (multiple && !preview ? open() : detail(c))}
               >
                 <b>
-                  {multiple && name.length > 4 ? name.slice(0, 3) + '…' : name}
+                  {multiple &&
+                  preview &&
+                  events.some(
+                    (other) =>
+                      other.c === preview &&
+                      other.s.dayIndex === s.dayIndex &&
+                      other.s.start <= s.end &&
+                      other.s.end >= s.start,
+                  )
+                    ? c === preview
+                      ? '试排'
+                      : '已选'
+                    : multiple && name.length > 4
+                      ? name.slice(0, 3) + '…'
+                      : name}
                 </b>
                 {!multiple && name.length <= 8 && s.end - s.start >= 1 && (
                   <small>{s.room}</small>

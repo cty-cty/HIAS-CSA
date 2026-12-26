@@ -28,6 +28,7 @@ import {
 } from './plan-book';
 import { FamilyCard, SectionGroups } from './section-picker';
 import {
+  courseSearch,
   sectionFamilies,
   sectionKey,
   sectionNumber,
@@ -1460,6 +1461,8 @@ export default function CourseExplorer({
   const [freeFirst, setFreeFirst] = useState(false);
   const [peekId, setPeekId] = useState('');
   function setQuery(query: string) {
+    setHideBusy(false);
+    setFreeFirst(false);
     setSelectionMessage('');
     setPeekId('');
     patchCatalog({ query });
@@ -2841,6 +2844,7 @@ export default function CourseExplorer({
     y: number;
     term: string;
   } | null>(null);
+  const [showAllSections, setShowAllSections] = useState(false);
   const [hideBusy, setHideBusy] = useState(false);
   const visiting =
     visit?.term === activeTermId &&
@@ -2852,6 +2856,7 @@ export default function CourseExplorer({
   useEffect(() => {
     if (!visit) return;
     function back() {
+      setHideBusy(false);
       setVisit(null);
       setPeekId('');
       setSheetTrial(false);
@@ -2865,6 +2870,7 @@ export default function CourseExplorer({
   }, [visit]);
   function leaveFamily(restore = true) {
     if (!visit) return;
+    setHideBusy(false);
     setVisit(null);
     setPeekId('');
     setSheetTrial(false);
@@ -2883,7 +2889,8 @@ export default function CourseExplorer({
     history.pushState({ ...history.state, hiasSection: true }, '');
     if (target) focusSection(target);
     else setPeekId('');
-    setHideBusy(onlyNoConflict);
+    setShowAllSections(false);
+    setHideBusy(false);
     setFreeFirst(false);
     setSelectionMessage('');
     requestAnimationFrame(() => {
@@ -2895,10 +2902,7 @@ export default function CourseExplorer({
     });
   }
   const catalogMatches = useMemo(() => {
-    const normalized = query
-      .trim()
-      .toLowerCase()
-      .replace(/^英语\s+([a-z])/, '英语$1');
+    const matchesSearch = courseSearch(query);
     const matches = initialCourses.filter((course) => {
       if (onlySelected) return selectedIds.includes(course.id);
       if (
@@ -2920,20 +2924,7 @@ export default function CourseExplorer({
         )
       )
         return false;
-      const matchesQuery =
-        !normalized ||
-        [
-          course.name,
-          course.englishName,
-          course.code,
-          course.teacher,
-          course.college,
-          course.subject,
-          ...course.schedules.map((schedule) => schedule.room),
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(normalized);
+      const matchesQuery = matchesSearch(course);
       const matchesCollege =
         college === '全部院系' || course.college === college;
       const matchesSubject =
@@ -3044,7 +3035,19 @@ export default function CourseExplorer({
     selectedCourses,
   ]);
 
-  const filteredCourses = visiting ?? catalogMatches;
+  const matchedSections =
+    visiting && !onlySelected
+      ? visiting.filter((c) => catalogMatches.includes(c))
+      : undefined;
+  const limited =
+    matchedSections &&
+    visiting &&
+    matchedSections.length > 0 &&
+    matchedSections.length < visiting.length;
+  const filteredCourses =
+    limited && !showAllSections
+      ? matchedSections
+      : (visiting ?? catalogMatches);
   const recommendationPlans = useMemo<RecommendationPlan[]>(
     () =>
       recommendationDialogOpen
@@ -3311,6 +3314,7 @@ export default function CourseExplorer({
     setViewState('courses');
   }
   function focusSection(course: Course) {
+    setSelectionMessage('');
     const otherClasses = selectedCourses.filter(
       (c) => courseFamilyKey(c) !== courseFamilyKey(course),
     );
@@ -3759,6 +3763,10 @@ export default function CourseExplorer({
   const required = programChecks.filter((c) =>
     c.id.startsWith('fall-required-'),
   );
+  const widerMatches =
+    !onlySelected && !visiting && query.trim() && !catalogMatches.length
+      ? initialCourses.filter(courseSearch(query))
+      : [];
   const sections =
     !!visiting ||
     (!comparison.mode &&
@@ -3896,7 +3904,7 @@ export default function CourseExplorer({
       (c) => courseFamilyKey(c) === courseFamilyKey(preview),
     );
   const freedDays =
-    visiting && preview && replacing
+    sections && preview && replacing
       ? weekChange(selectedCourses, preview, replacing.id, week).freed
       : [];
   const clashes = (course: Course) =>
@@ -3917,6 +3925,12 @@ export default function CourseExplorer({
     : [];
   const availableSections = sectionRows.filter((row) => row.rank === 0).length;
   if (freeFirst) sectionRows.sort((a, b) => a.rank - b.rank);
+  const visibleSections = sectionRows
+    .filter(
+      ({ course, peers }) =>
+        !hideBusy || !peers.length || selectedIds.includes(course.id),
+    )
+    .map((r) => r.course);
   function projected(course: Course) {
     const role = getCourseRoleEligibility(course, activePlan).status;
     const designation = replacing
@@ -3956,6 +3970,16 @@ export default function CourseExplorer({
     : [];
   const planner = (inSheet = false) => (
     <LakePlanner
+      switcher={
+        inSheet && sections && preview
+          ? {
+              items: visibleSections
+                .filter((c) => !selectedIds.includes(c.id))
+                .map((c) => ({ course: c, conflict: clashes(c).length > 0 })),
+              select: focusSection,
+            }
+          : undefined
+      }
       current={inTerm ? currentWeek : null}
       openDrafts={() => setDraftMode(drafts.length > 1 ? 'compare' : 'manage')}
       canCompare={drafts.length > 1}
@@ -4989,8 +5013,8 @@ export default function CourseExplorer({
                                   else e.currentTarget.blur();
                                 }
                               }}
-                              placeholder="课程、教师或教室"
-                              title="搜索课程、教师、编码或教室"
+                              placeholder="课名、教师、教室"
+                              title="可用空格组合搜索，例如 英语 杨莉 周四"
                               value={query}
                               onChange={(event) => setQuery(event.target.value)}
                               enterKeyHint="search"
@@ -5416,6 +5440,30 @@ export default function CourseExplorer({
                               {filteredCourses[0].examMode}
                             </p>
                           )}
+                          {limited && (
+                            <div className="matched-sections">
+                              <span>
+                                {matchedSections.length} / {visiting.length}{' '}
+                                个班符合筛选
+                              </span>
+                              <button
+                                onClick={() => {
+                                  if (
+                                    showAllSections &&
+                                    focusCourse &&
+                                    !matchedSections.includes(focusCourse)
+                                  )
+                                    setPeekId('');
+                                  setHideBusy(false);
+                                  setShowAllSections(!showAllSections);
+                                }}
+                              >
+                                {showAllSections
+                                  ? '只看匹配班次'
+                                  : '查看全部班次'}
+                              </button>
+                            </div>
+                          )}
                           <div className="slot-heading">
                             <div>
                               <strong>按上课时间选班</strong>
@@ -5425,7 +5473,8 @@ export default function CourseExplorer({
                                   : '每班所列时段均须参加'}
                               </div>
                             </div>
-                            {visiting && (
+                            {(hideBusy ||
+                              sectionRows.some((r) => r.peers.length)) && (
                               <label>
                                 <input
                                   type="checkbox"
@@ -5445,7 +5494,7 @@ export default function CourseExplorer({
                             )}
                           </div>
                           {availableSections < sectionRows.length &&
-                            (!visiting || !hideBusy) && (
+                            !hideBusy && (
                               <div className="section-sort">
                                 <span>
                                   {availableSections} 个班次无已知冲突
@@ -5462,8 +5511,7 @@ export default function CourseExplorer({
                                 )}
                               </div>
                             )}
-                          {visiting &&
-                            hideBusy &&
+                          {hideBusy &&
                             sectionRows.every(
                               (r) =>
                                 r.peers.length &&
@@ -5477,15 +5525,7 @@ export default function CourseExplorer({
                               </button>
                             )}
                           <SectionGroups
-                            courses={sectionRows
-                              .filter(
-                                (r) =>
-                                  !visiting ||
-                                  !hideBusy ||
-                                  !r.peers.length ||
-                                  selectedIds.includes(r.course.id),
-                              )
-                              .map((r) => r.course)}
+                            courses={visibleSections}
                             focus={focusCourse}
                             picked={selectedIds}
                             clashes={clashes}
@@ -5552,9 +5592,11 @@ export default function CourseExplorer({
                               {focusCourse &&
                               selectedIds.includes(focusCourse.id)
                                 ? '继续选课'
-                                : replacing
-                                  ? '确认换班'
-                                  : '确认加入'}{' '}
+                                : previewConflicts.length
+                                  ? '查看冲突'
+                                  : replacing
+                                    ? '确认换班'
+                                    : '确认加入'}{' '}
                               →
                             </button>
                           </div>
@@ -6058,10 +6100,23 @@ export default function CourseExplorer({
                             {initialCourses.length
                               ? onlySelected && !selectedCourses.length
                                 ? '切换到全部课程，找到想学的课程后点击「加入课表」。'
-                                : '试试缩短关键词，或取消上方的筛选条件。'
+                                : widerMatches.length
+                                  ? '当前筛选范围内没有这门课，可保留关键词扩大搜索范围。'
+                                  : '试试用空格分开课名、教师或星期，例如「英语 杨莉 周四」。'
                               : '请在“数据管理”中导入本学期课程 JSON；当前学期的选课记录会独立保存。'}
                           </p>
                           <div className="flex flex-wrap justify-center gap-2">
+                            {widerMatches.length > 0 && (
+                              <Button
+                                onClick={() => {
+                                  clearFilters();
+                                  setQuery(query);
+                                  setFiltersOpen(false);
+                                }}
+                              >
+                                在全部课程中搜索
+                              </Button>
+                            )}
                             <Button
                               onClick={
                                 onlySelected ? showCatalog : clearFilters
@@ -7537,6 +7592,19 @@ export default function CourseExplorer({
                   <SheetContent
                     side="bottom"
                     className="trial-sheet"
+                    finalFocus={() => {
+                      const active = document.querySelector<HTMLInputElement>(
+                        '.slot-group input:checked',
+                      );
+                      if (!active) return true;
+                      requestAnimationFrame(() => {
+                        active.closest('.slot-group')?.scrollIntoView({
+                          block: 'nearest',
+                          behavior: 'instant',
+                        });
+                      });
+                      return active;
+                    }}
                     showCloseButton={false}
                   >
                     <SheetTitle className="sr-only">试排课表</SheetTitle>
