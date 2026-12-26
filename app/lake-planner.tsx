@@ -187,7 +187,7 @@ export function LakePlanner({
         <div className="hs-head">
           <button onClick={open}>
             <CalendarDays />
-            {preview ? '试排课表' : '我的课表'}
+            {replacing ? '换班预览' : preview ? '试排课表' : '我的课表'}
           </button>
           {preview && (
             <button className="stop-trial" onClick={cancelPreview}>
@@ -308,6 +308,30 @@ export function LakePlanner({
               ))}
             </div>
           ))}
+          {previous?.schedules.map((s, i) =>
+            s.weeks.includes(week) &&
+            s.dayIndex >= 0 &&
+            s.dayIndex < 7 &&
+            s.start > 0 &&
+            s.end <= 13 &&
+            !events.some(
+              (e) =>
+                e.s.dayIndex === s.dayIndex &&
+                e.s.start <= s.end &&
+                e.s.end >= s.start,
+            ) ? (
+              <del
+                key={'prior' + i}
+                className="prior-slot"
+                style={{
+                  gridColumn: s.dayIndex + 2,
+                  gridRow: s.start + 1 + '/' + (s.end + 2),
+                }}
+              >
+                原班 {previous.name.split('班-')[0]} {s.room}
+              </del>
+            ) : null,
+          )}
           {events.map(({ c, i, s, lane, lanes }, k) => {
             const multiple = lanes > 1;
             const name = c.name.replace(/-0?(\d+)班-.+$/, '$1班');

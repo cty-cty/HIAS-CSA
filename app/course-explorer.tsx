@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { PlanStudio } from './plan-studio';
 import {
+  weekChange,
   PLAN_STORAGE_KEY,
   firstShelf,
   parseChoices,
@@ -25,6 +26,13 @@ import {
   type PlanBook,
   type Draft,
 } from './plan-book';
+import { FamilyCard, SectionGroups } from './section-picker';
+import {
+  sectionFamilies,
+  sectionKey,
+  sectionNumber,
+  courseTitle,
+} from './section-groups';
 import { LakePlanner } from './lake-planner';
 import { WeekBoard } from './week-board';
 import { LakeMark, WeekMap } from './campus';
@@ -1274,6 +1282,7 @@ export default function CourseExplorer({
     degreeGap,
     onlyNoConflict,
     scope: planScope,
+    multiOnly = false,
     visibleCount,
   } = catalogNavigation.current;
   const patchCatalog = (patch: Partial<CatalogBrowse>) =>
@@ -2823,13 +2832,80 @@ export default function CourseExplorer({
       [...new Set(initialCourses.map((c) => c.credits))].sort((a, b) => a - b),
     [initialCourses],
   );
-  const filteredCourses = useMemo(() => {
+  const families = useMemo(
+    () => sectionFamilies(initialCourses),
+    [initialCourses],
+  );
+  const [visit, setVisit] = useState<{
+    key: string;
+    y: number;
+    term: string;
+  } | null>(null);
+  const [hideBusy, setHideBusy] = useState(false);
+  const visiting =
+    visit?.term === activeTermId &&
+    view === 'courses' &&
+    workspaceMode === 'catalog' &&
+    !comparison.mode
+      ? families.get(visit.key)
+      : undefined;
+  useEffect(() => {
+    if (!visit) return;
+    function back() {
+      setVisit(null);
+      setPeekId('');
+      setSheetTrial(false);
+      setTrialId('');
+      window.requestAnimationFrame(() =>
+        window.scrollTo({ top: visit?.y ?? 0, behavior: 'instant' }),
+      );
+    }
+    window.addEventListener('popstate', back);
+    return () => window.removeEventListener('popstate', back);
+  }, [visit]);
+  function leaveFamily(restore = true) {
+    if (!visit) return;
+    setVisit(null);
+    setPeekId('');
+    setSheetTrial(false);
+    if (history.state?.hiasSection) history.back();
+    if (restore)
+      requestAnimationFrame(() =>
+        window.scrollTo({ top: visit.y, behavior: 'instant' }),
+      );
+  }
+  function openFamily(course: Course, target?: Course) {
+    setVisit({
+      key: sectionKey(course),
+      y: window.scrollY,
+      term: activeTermId,
+    });
+    history.pushState({ ...history.state, hiasSection: true }, '');
+    if (target) focusSection(target);
+    else setPeekId('');
+    setHideBusy(onlyNoConflict);
+    setFreeFirst(false);
+    setSelectionMessage('');
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      if (target)
+        document
+          .querySelector('.slot-group:has([data-current="true"])')
+          ?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    });
+  }
+  const catalogMatches = useMemo(() => {
     const normalized = query
       .trim()
       .toLowerCase()
       .replace(/^英语\s+([a-z])/, '英语$1');
     const matches = initialCourses.filter((course) => {
       if (onlySelected) return selectedIds.includes(course.id);
+      if (
+        multiOnly &&
+        (!sectionNumber(course) || !families.has(sectionKey(course)))
+      )
+        return false;
       if (degreeGap && !gapContributions.has(course.id)) return false;
       if (exam && getExamBucket(course.examMode) !== exam) return false;
       if (credits && course.credits !== Number(credits)) return false;
@@ -2962,10 +3038,13 @@ export default function CourseExplorer({
     onlySelected,
     onlyNoConflict,
     planScope,
+    multiOnly,
+    families,
     selectedIds,
     selectedCourses,
   ]);
 
+  const filteredCourses = visiting ?? catalogMatches;
   const recommendationPlans = useMemo<RecommendationPlan[]>(
     () =>
       recommendationDialogOpen
@@ -3037,6 +3116,7 @@ export default function CourseExplorer({
       return;
     }
     setSheetTrial(false);
+    if (visiting) leaveFamily();
     if (sameCourse && !removing) {
       if (workspaceMode === 'timetable') setPeekId('');
       commitReplacement(sameCourse.id, id);
@@ -3137,6 +3217,7 @@ export default function CourseExplorer({
   }
 
   function setView(nextView: typeof view) {
+    leaveFamily(false);
     setSheetTrial(false);
     setSelectionMessage('');
     if (
@@ -3215,10 +3296,11 @@ export default function CourseExplorer({
   }
   function currentCatalogScroll() {
     return view === 'courses' && workspaceMode === 'catalog' && !onlySelected
-      ? window.scrollY
+      ? (visit?.y ?? window.scrollY)
       : catalogNavigation.current.scrollY;
   }
   function showCatalog() {
+    leaveFamily(false);
     setSheetTrial(false);
     setSelectionMessage('');
     setMenuOpen(false);
@@ -3228,7 +3310,7 @@ export default function CourseExplorer({
     setWorkspaceMode('catalog');
     setViewState('courses');
   }
-  function tryCourse(course: Course) {
+  function focusSection(course: Course) {
     const otherClasses = selectedCourses.filter(
       (c) => courseFamilyKey(c) !== courseFamilyKey(course),
     );
@@ -3237,6 +3319,9 @@ export default function CourseExplorer({
     );
     setPeekId(course.id);
     setWeek(previewWeek(week, course.schedules, conflicts));
+  }
+  function tryCourse(course: Course) {
+    focusSection(course);
     if (window.matchMedia('(max-width:1024px)').matches) {
       setMobilePlanOpen(false);
       setSheetTrial(true);
@@ -3256,6 +3341,7 @@ export default function CourseExplorer({
   }
 
   function switchTerm(termId: string) {
+    leaveFamily(false);
     setSheetTrial(false);
     setDraftMode(null);
     dispatchCatalog({ type: 'term', termId, scrollY: currentCatalogScroll() });
@@ -3673,24 +3759,29 @@ export default function CourseExplorer({
   const required = programChecks.filter((c) =>
     c.id.startsWith('fall-required-'),
   );
-  const familyCounts = useMemo(() => {
-    const familyCounts = new Map<string, number>();
-    for (const c of filteredCourses) {
-      const key = courseFamilyKey(c);
-      familyCounts.set(key, (familyCounts.get(key) || 0) + 1);
-    }
-    return familyCounts;
-  }, [filteredCourses]);
   const sections =
-    !comparison.mode &&
-    !onlySelected &&
-    catalogLayout === 'list' &&
-    filteredCourses.length > 1 &&
-    filteredCourses.every(
-      (c) =>
-        courseFamilyKey(c) === courseFamilyKey(filteredCourses[0]) &&
-        /班/.test(c.name),
-    );
+    !!visiting ||
+    (!comparison.mode &&
+      !onlySelected &&
+      catalogLayout === 'list' &&
+      filteredCourses.length > 1 &&
+      families.get(sectionKey(filteredCourses[0]))?.length ===
+        filteredCourses.length &&
+      filteredCourses.every(
+        (c) =>
+          sectionNumber(c) && sectionKey(c) === sectionKey(filteredCourses[0]),
+      ));
+  const results = useMemo(() => {
+    if (comparison.mode || onlySelected || sections)
+      return new Map<string, Course[]>();
+    return sectionFamilies(catalogMatches);
+  }, [catalogMatches, comparison.mode, onlySelected, sections]);
+  const directory = filteredCourses.filter(
+    (c) =>
+      !sectionNumber(c) ||
+      !results.has(sectionKey(c)) ||
+      results.get(sectionKey(c))?.[0] === c,
+  );
   const activeFilterChips = [
     ...(sort === 'plan'
       ? []
@@ -3793,7 +3884,7 @@ export default function CourseExplorer({
       ? filteredCourses.find((c) => selectedIds.includes(c.id))
       : undefined);
   const preview =
-    !onlySelected &&
+    (!onlySelected || !!visiting) &&
     !comparison.mode &&
     focusCourse &&
     !selectedIds.includes(focusCourse.id)
@@ -3804,6 +3895,10 @@ export default function CourseExplorer({
     selectedCourses.find(
       (c) => courseFamilyKey(c) === courseFamilyKey(preview),
     );
+  const freedDays =
+    visiting && preview && replacing
+      ? weekChange(selectedCourses, preview, replacing.id, week).freed
+      : [];
   const clashes = (course: Course) =>
     selectedCourses.filter(
       (c) =>
@@ -4363,6 +4458,7 @@ export default function CourseExplorer({
   return (
     <main
       className="course-app workspace-redesigned campus lake-ui"
+      data-visit={!!visiting}
       data-art={headerTheme}
       data-sections={
         sections && workspaceMode === 'catalog' && view === 'courses'
@@ -4423,23 +4519,32 @@ export default function CourseExplorer({
           }}
         >
           <div className="workspace-nav" data-open={menuOpen}>
-            <button className="hs-brand" onClick={showCatalog}>
-              <svg viewBox="0 0 44 42" width="44" height="42">
-                <circle cx="29" cy="9" r="6" fill="#d59b58" />
-                <path
-                  d="M1 15Q11 15 22 27Q33 15 43 15L42 29Q32 28 22 39Q12 28 2 29Z"
-                  fill="#146251"
-                />
-                <path
-                  d="M3 22Q13 22 22 33Q31 22 41 22M22 28V39"
-                  stroke="#fbfaf6"
-                  strokeWidth="1.6"
-                  fill="none"
-                />
-                <path d="M5 13 13 3 23 19 18 16 13 10 10 14Z" fill="#1a5d50" />
-              </svg>{' '}
-              HIAS <b>选课助手</b>
-            </button>
+            {visiting ? (
+              <button className="family-back" onClick={() => leaveFamily()}>
+                ‹ 返回目录
+              </button>
+            ) : (
+              <button className="hs-brand" onClick={showCatalog}>
+                <svg viewBox="0 0 44 42" width="44" height="42">
+                  <circle cx="29" cy="9" r="6" fill="#d59b58" />
+                  <path
+                    d="M1 15Q11 15 22 27Q33 15 43 15L42 29Q32 28 22 39Q12 28 2 29Z"
+                    fill="#146251"
+                  />
+                  <path
+                    d="M3 22Q13 22 22 33Q31 22 41 22M22 28V39"
+                    stroke="#fbfaf6"
+                    strokeWidth="1.6"
+                    fill="none"
+                  />
+                  <path
+                    d="M5 13 13 3 23 19 18 16 13 10 10 14Z"
+                    fill="#1a5d50"
+                  />
+                </svg>{' '}
+                HIAS <b>选课助手</b>
+              </button>
+            )}
             {view === 'courses' && (
               <PlanStudio
                 key={activeTermId + ':' + remoteRevision}
@@ -4554,16 +4659,35 @@ export default function CourseExplorer({
             <div className="art-kicker">中国科学院大学　 杭州高等研究院</div>
             <div className="art-motto">博学笃志　格物明德</div>
             <h1>
-              {view === 'courses'
-                ? workspaceMode === 'timetable'
-                  ? preview
-                    ? '试排课表'
-                    : '我的课表'
-                  : onlySelected
-                    ? '已选课程'
-                    : '课程目录'
-                : navigation.find((item) => item.value === view)?.label}
+              {visiting ? (
+                <>
+                  {courseTitle(visiting[0])}
+                  <span className="family-limit">
+                    {visiting.length} 个班 · 限选 1 个
+                  </span>
+                </>
+              ) : view === 'courses' ? (
+                workspaceMode === 'timetable' ? (
+                  preview ? (
+                    '试排课表'
+                  ) : (
+                    '我的课表'
+                  )
+                ) : onlySelected ? (
+                  '已选课程'
+                ) : (
+                  '课程目录'
+                )
+              ) : (
+                navigation.find((item) => item.value === view)?.label
+              )}
             </h1>
+            {visiting && (
+              <div className="family-meta">
+                {visiting[0].category}　·　{visiting[0].credits} 学分　·　
+                {visiting[0].examMode}
+              </div>
+            )}
             <div className="campus-context">
               <label>
                 <CalendarDays />
@@ -5108,17 +5232,35 @@ export default function CourseExplorer({
                             <button
                               type="button"
                               aria-pressed={
-                                !onlySelected && planScope === 'all'
+                                !onlySelected &&
+                                !multiOnly &&
+                                planScope === 'all'
                               }
                               onClick={() =>
                                 patchCatalog({
                                   scope: 'all',
+                                  multiOnly: false,
                                   onlySelected: false,
                                 })
                               }
                             >
                               全部课程
                             </button>
+                            {families.size > 0 && (
+                              <button
+                                type="button"
+                                aria-pressed={multiOnly && !onlySelected}
+                                onClick={() =>
+                                  patchCatalog({
+                                    multiOnly: true,
+                                    scope: 'all',
+                                    onlySelected: false,
+                                  })
+                                }
+                              >
+                                多班课程
+                              </button>
+                            )}
                             <button
                               type="button"
                               aria-pressed={
@@ -5127,6 +5269,7 @@ export default function CourseExplorer({
                               onClick={() =>
                                 patchCatalog({
                                   scope: 'core',
+                                  multiOnly: false,
                                   onlySelected: false,
                                 })
                               }
@@ -5141,6 +5284,7 @@ export default function CourseExplorer({
                               onClick={() =>
                                 patchCatalog({
                                   scope: 'professional',
+                                  multiOnly: false,
                                   onlySelected: false,
                                 })
                               }
@@ -5257,93 +5401,118 @@ export default function CourseExplorer({
                       )}
                       {sections ? (
                         <div className="hs-classes" data-common={!!sharedWeeks}>
-                          <h2>
-                            {filteredCourses[0].name.split('-')[0]}{' '}
-                            <span>
-                              {filteredCourses.length} 个班次，限选 1 个
-                            </span>
-                          </h2>
-                          <p>
-                            {filteredCourses[0].category}　·　
-                            {filteredCourses[0].credits} 学分　·　
-                            {filteredCourses[0].examMode}
-                          </p>
-                          <div className="hs-note">
-                            {filteredCourses.every((c) =>
-                              c.name.startsWith('英语A-'),
-                            )
-                              ? '学术读写和学术听说合计只选一个班。'
-                              : '同一课程限选一个班。'}
-                            {sharedWeeks
-                              ? '所选班次的全部时段均须参加，上课周次为' +
-                                sharedWeeks +
-                                '。'
-                              : '所列时段均需上课。'}
-                          </div>
-                          {availableSections < sectionRows.length && (
-                            <div className="section-sort">
-                              <span>{availableSections} 个班次无已知冲突</span>
-                              {availableSections > 0 && (
-                                <button
-                                  type="button"
-                                  aria-pressed={freeFirst}
-                                  onClick={() => setFreeFirst(!freeFirst)}
-                                >
-                                  <ArrowDownUp size={14} />
-                                  无冲突优先
-                                </button>
-                              )}
-                            </div>
+                          {!visiting && (
+                            <h2>
+                              {courseTitle(filteredCourses[0])}
+                              <span>
+                                {filteredCourses.length} 个班次，限选 1 个
+                              </span>
+                            </h2>
                           )}
-                          {sectionRows.map(({ course: c, peers }) => {
-                            return (
-                              <div
-                                className="hs-class"
-                                data-picked={selectedIds.includes(c.id)}
-                                key={c.id}
-                                data-current={c === focusCourse}
-                              >
-                                <label>
-                                  <input
-                                    type="radio"
-                                    name="section"
-                                    checked={focusCourse === c}
-                                    onChange={() => setPeekId(c.id)}
-                                  />
-                                  {c.name.match(/\d+班/)?.[0] || c.name}
-                                </label>
-                                <button onClick={() => setDetailCourse(c)}>
-                                  {c.name.split('班-')[1] || '详情'}
-                                  {c.teacher && ' · '}
-                                  {c.teacher}
-                                </button>
-                                <button
-                                  onClick={() => setPeekId(c.id)}
-                                  aria-label={'选择班次时间 ' + c.name}
-                                >
-                                  <CourseTimes course={c} />
-                                </button>
-                                <small
-                                  className={peers.length ? 'hs-warn' : ''}
-                                >
-                                  {selectedIds.includes(c.id)
-                                    ? '✓ 已选'
-                                    : peers.length
-                                      ? '与' +
-                                        peers.map((p) => p.name).join('、') +
-                                        '冲突'
-                                      : hasKnownMeetings(c)
-                                        ? '✓ 无已知冲突'
-                                        : '时间待定'}
-                                </small>
+                          {!visiting && (
+                            <p>
+                              {filteredCourses[0].category}　·　
+                              {filteredCourses[0].credits} 学分　·　
+                              {filteredCourses[0].examMode}
+                            </p>
+                          )}
+                          <div className="slot-heading">
+                            <div>
+                              <strong>按上课时间选班</strong>
+                              <div>
+                                {sharedWeeks
+                                  ? '共同上课周次　' + sharedWeeks
+                                  : '每班所列时段均须参加'}
                               </div>
-                            );
-                          })}
+                            </div>
+                            {visiting && (
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  checked={hideBusy}
+                                  onChange={(e) => {
+                                    setHideBusy(e.target.checked);
+                                    if (
+                                      e.target.checked &&
+                                      preview &&
+                                      clashes(preview).length
+                                    )
+                                      setPeekId('');
+                                  }}
+                                />
+                                隐藏冲突
+                              </label>
+                            )}
+                          </div>
+                          {availableSections < sectionRows.length &&
+                            (!visiting || !hideBusy) && (
+                              <div className="section-sort">
+                                <span>
+                                  {availableSections} 个班次无已知冲突
+                                </span>
+                                {availableSections > 0 && (
+                                  <button
+                                    type="button"
+                                    aria-pressed={freeFirst}
+                                    onClick={() => setFreeFirst(!freeFirst)}
+                                  >
+                                    <ArrowDownUp size={14} />
+                                    无冲突优先
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          {visiting &&
+                            hideBusy &&
+                            sectionRows.every(
+                              (r) =>
+                                r.peers.length &&
+                                !selectedIds.includes(r.course.id),
+                            ) && (
+                              <button
+                                className="family-back"
+                                onClick={() => setHideBusy(false)}
+                              >
+                                所有班次都有冲突，查看全部
+                              </button>
+                            )}
+                          <SectionGroups
+                            courses={sectionRows
+                              .filter(
+                                (r) =>
+                                  !visiting ||
+                                  !hideBusy ||
+                                  !r.peers.length ||
+                                  selectedIds.includes(r.course.id),
+                              )
+                              .map((r) => r.course)}
+                            focus={focusCourse}
+                            picked={selectedIds}
+                            clashes={clashes}
+                            known={hasKnownMeetings}
+                            shared={sharedWeeks}
+                            select={focusSection}
+                            detail={setDetailCourse}
+                          />
                           <div className="hs-confirm">
                             <span>
                               {focusCourse
-                                ? focusCourse.name
+                                ? replacing
+                                  ? sectionNumber(replacing) +
+                                    ' → ' +
+                                    sectionNumber(focusCourse)
+                                  : sectionNumber(focusCourse) +
+                                    ' · ' +
+                                    focusCourse.teacher
                                 : '请选择一个班次'}
+                              {freedDays.length > 0 && (
+                                <small>
+                                  第 {week} 周 · 腾出
+                                  {freedDays
+                                    .map((d) => '周' + '一二三四五六日'[d])
+                                    .join('、')}
+                                </small>
+                              )}
                             </span>
                             {focusCourse &&
                               selectedIds.includes(focusCourse.id) && (
@@ -5360,7 +5529,7 @@ export default function CourseExplorer({
                                 className="section-preview"
                                 onClick={() => tryCourse(preview)}
                               >
-                                试排
+                                {visiting ? '查看课表' : '试排'}
                               </button>
                             )}
                             <button
@@ -5372,6 +5541,10 @@ export default function CourseExplorer({
                                   toggleCourse(focusCourse.id);
                                   return;
                                 }
+                                if (visiting) {
+                                  leaveFamily();
+                                  return;
+                                }
                                 if (query && !slot && !degreeGap) setQuery('');
                                 else clearFilters();
                               }}
@@ -5380,13 +5553,13 @@ export default function CourseExplorer({
                               selectedIds.includes(focusCourse.id)
                                 ? '继续选课'
                                 : replacing
-                                  ? '换班'
+                                  ? '确认换班'
                                   : '确认加入'}{' '}
                               →
                             </button>
                           </div>
                         </div>
-                      ) : filteredCourses.length ? (
+                      ) : directory.length ? (
                         <div
                           className={
                             catalogLayout === 'list'
@@ -5398,7 +5571,10 @@ export default function CourseExplorer({
                             <div className="ledger-line ledger-head">
                               <span>
                                 课程信息{' '}
-                                <small>· {filteredCourses.length} 条</small>
+                                <small>
+                                  · {directory.length}{' '}
+                                  {comparison.mode ? '条' : '门'}
+                                </small>
                               </span>
                               <span>
                                 上课安排　<small>所列时段均须上课</small>
@@ -5408,429 +5584,185 @@ export default function CourseExplorer({
                               <span>操作</span>
                             </div>
                           )}
-                          {filteredCourses
-                            .slice(0, visibleCount)
-                            .map((course) => {
-                              const selected = selectedIds.includes(course.id);
-                              const conflict =
-                                selected && conflictingIds.has(course.id);
-                              const peers = selected
-                                ? (conflictPeers.get(course.id) ?? [])
-                                : selectedCourses.filter(
-                                    (other) =>
-                                      courseFamilyKey(other) !==
-                                        courseFamilyKey(course) &&
-                                      coursesConflict(course, other),
-                                  );
-                              if (catalogLayout === 'list') {
-                                const same =
-                                  !selected &&
-                                  selectedCourses.some(
-                                    (c) =>
-                                      courseFamilyKey(c) ===
-                                      courseFamilyKey(course),
-                                  );
-                                const classCount =
-                                  familyCounts.get(courseFamilyKey(course)) ||
-                                  1;
-                                const familyName =
-                                  course.name.split(/-\d+班/)[0];
-                                const core = activePlan.coreCourses.includes(
+                          {directory.slice(0, visibleCount).map((course) => {
+                            const family = sectionNumber(course)
+                              ? families.get(sectionKey(course))
+                              : undefined;
+                            if (family && !comparison.mode && !onlySelected)
+                              return (
+                                <FamilyCard
+                                  key={sectionKey(course)}
+                                  courses={
+                                    results.get(sectionKey(course)) ?? [course]
+                                  }
+                                  total={family}
+                                  picked={selectedIds}
+                                  clashes={clashes}
+                                  known={hasKnownMeetings}
+                                  open={(target) => openFamily(course, target)}
+                                />
+                              );
+                            const selected = selectedIds.includes(course.id);
+                            const conflict =
+                              selected && conflictingIds.has(course.id);
+                            const peers = selected
+                              ? (conflictPeers.get(course.id) ?? [])
+                              : selectedCourses.filter(
+                                  (other) =>
+                                    courseFamilyKey(other) !==
+                                      courseFamilyKey(course) &&
+                                    coursesConflict(course, other),
+                                );
+                            if (catalogLayout === 'list') {
+                              const same =
+                                !selected &&
+                                selectedCourses.some(
+                                  (c) =>
+                                    courseFamilyKey(c) ===
+                                    courseFamilyKey(course),
+                                );
+                              const core = activePlan.coreCourses.includes(
+                                course.name,
+                              );
+                              const pro =
+                                activePlan.professionalCourses.includes(
                                   course.name,
                                 );
-                                const pro =
-                                  activePlan.professionalCourses.includes(
-                                    course.name,
-                                  );
-                                return (
-                                  <article
-                                    key={course.id}
-                                    className={`ledger-line entry ${selected ? 'chosen hs-c' + (selectedCourses.indexOf(course) % 6) : ''} ${course === preview ? 'hs-active' : ''}`}
+                              return (
+                                <article
+                                  key={course.id}
+                                  className={`ledger-line entry ${selected ? 'chosen hs-c' + (selectedCourses.indexOf(course) % 6) : ''} ${course === preview ? 'hs-active' : ''}`}
 
-                                    onPointerEnter={(e) => {
-                                      if (
-                                        !selected &&
-                                        e.pointerType === 'mouse' &&
-                                        window.matchMedia('(min-width:1025px)')
-                                          .matches
-                                      )
-                                        setPeekId(course.id);
-                                    }}
-                                  >
-                                    <div className="entry-info">
-                                      <h3>
-                                        <button
-                                          onFocus={() => {
-                                            if (
-                                              window.matchMedia(
-                                                '(min-width:1025px)',
-                                              ).matches
-                                            )
-                                              setPeekId(course.id);
-                                          }}
+                                  onPointerEnter={(e) => {
+                                    if (
+                                      !selected &&
+                                      e.pointerType === 'mouse' &&
+                                      window.matchMedia('(min-width:1025px)')
+                                        .matches
+                                    )
+                                      setPeekId(course.id);
+                                  }}
+                                >
+                                  <div className="entry-info">
+                                    <h3>
+                                      <button
+                                        onFocus={() => {
+                                          if (
+                                            window.matchMedia(
+                                              '(min-width:1025px)',
+                                            ).matches
+                                          )
+                                            setPeekId(course.id);
+                                        }}
 
-                                          onClick={() =>
-                                            setDetailCourse(course)
-                                          }
-                                        >
-                                          {course.name}
-                                        </button>
-                                        {course === preview && (
-                                          <button
-                                            className="hs-badge"
-                                            onClick={() => {
-                                              tryCourse(course);
-                                            }}
-                                          >
-                                            试排中
-                                          </button>
-                                        )}
-                                      </h3>
-                                      {!onlySelected &&
-                                        !comparison.mode &&
-                                        classCount > 1 &&
-                                        /-\d+班/.test(course.name) && (
-                                          <button
-                                            className="studio-family"
-                                            onClick={() => {
-                                              setQuery(familyName);
-                                              setFiltersOpen(false);
-                                              setPeekId(course.id);
-                                            }}
-                                          >
-                                            查看同课班次{' '}
-                                            <ChevronRight size={13} />
-                                          </button>
-                                        )}
-                                      <div className="entry-sub">
-                                        <span
-                                          className={
-                                            core ? 'core' : pro ? 'pro' : ''
-                                          }
-                                        >
-                                          {core
-                                            ? '核心课'
-                                            : pro
-                                              ? '专业课'
-                                              : course.category}
-                                        </span>
-                                        <span>
-                                          <UserRound />
-                                          {course.teacher || '教师待定'}
-                                        </span>
-                                        <span className="exam-compact">
-                                          {course.examMode || '考核待定'}
-                                        </span>
-                                        {selected && (
-                                          <span>
-                                            {designationLabel(
-                                              courseDesignation(course),
-                                            )}
-                                          </span>
-                                        )}
-                                        {course.schedules.length > 1 && (
-                                          <span className="linked-times">
-                                            {course.schedules.length}{' '}
-                                            个时段均需上课
-                                          </span>
-                                        )}
-                                      </div>
-                                      {!isCourseApplicableToPlan(
-                                        course,
-                                        activePlan,
-                                      ) && <small>当前培养类型不适用</small>}
-                                      {degreeGap && !onlySelected && (
-                                        <small>
-                                          可补 {gapContributions.get(course.id)}{' '}
-                                          学分
-                                        </small>
-                                      )}
-                                    </div>
-                                    <div
-                                      className="hs-time-cell"
-                                      data-multiple={
-                                        course.schedules.length > 1
-                                      }
-                                    >
-                                      <CourseTimes
-                                        course={course}
-                                        peers={peers}
-                                      />
-                                      {!selected && !comparison.mode && (
+                                        onClick={() => setDetailCourse(course)}
+                                      >
+                                        {course.name}
+                                      </button>
+                                      {course === preview && (
                                         <button
-                                          aria-label={'试排' + course.name}
-                                          title="试排到课表"
-                                          onClick={() => tryCourse(course)}
-                                        />
-                                      )}
-                                    </div>
-                                    <span className="exam-column">
-                                      {course.examMode || '待公布'}
-                                    </span>
-                                    <strong className="entry-credit">
-                                      {formatCredits(course.credits)}
-                                      <small> 学分</small>
-                                    </strong>
-                                    <div className="entry-action">
-                                      {course.schedules.length > 1 && (
-                                        <small className="meeting-count">
-                                          {course.schedules.length}{' '}
-                                          个时段均须上课
-                                        </small>
-                                      )}
-                                      {!comparison.mode && !selected && (
-                                        <button
-                                          className="phone-preview"
+                                          className="hs-badge"
                                           onClick={() => {
                                             tryCourse(course);
                                           }}
                                         >
-                                          试排
+                                          试排中
                                         </button>
                                       )}
-                                      {comparison.mode ? (
-                                        <label>
-                                          <input
-                                            type="checkbox"
-                                            checked={comparison.ids.includes(
-                                              course.id,
-                                            )}
-                                            disabled={
-                                              candidates.length >= 3 &&
-                                              !comparison.ids.includes(
-                                                course.id,
-                                              )
-                                            }
-                                            aria-label={'对比：' + course.name}
-                                            onChange={() =>
-                                              toggleCandidate(course.id)
-                                            }
-                                          />
-                                          对比
-                                        </label>
-                                      ) : (
-                                        <button
-                                          disabled={!storageReady}
-                                          aria-pressed={selected}
-                                          aria-label={
-                                            (selected ? '移除' : '选择') +
-                                            course.name
-                                          }
-                                          onClick={() =>
-                                            toggleCourse(course.id)
-                                          }
-                                          title={
-                                            selected
-                                              ? '移出课表'
-                                              : same
-                                                ? '查看换班影响'
-                                                : '加入课表'
-                                          }
-                                        >
-                                          {selected ? (
-                                            <Check />
-                                          ) : same ? (
-                                            <ArrowLeftRight />
-                                          ) : (
-                                            <Plus />
-                                          )}
-                                          {selected
-                                            ? '已选'
-                                            : same
-                                              ? '换班'
-                                              : '加入'}
-                                        </button>
-                                      )}
-                                    </div>
-                                    {peers.length > 0 && (
-                                      <div className="row-clash">
-                                        <TriangleAlert />
-                                        {peers
-                                          .map(
-                                            (peer) =>
-                                              '与' +
-                                              peer.name +
-                                              '冲突，' +
-                                              [
-                                                ...new Set(
-                                                  getConflictSlots(
-                                                    course,
-                                                    peer,
-                                                  ).map(formatConflictSlot),
-                                                ),
-                                              ].join('、'),
-                                          )
-                                          .join('；')}
-                                      </div>
-                                    )}
-                                  </article>
-                                );
-                              }
-                              return (
-                                <article
-                                  className={`course-card ${selected ? 'course-card-selected' : ''} ${conflict ? 'course-card-conflict' : ''}`}
-                                  key={course.id}
-                                  data-recent-selection={
-                                    selected &&
-                                    undoSelection?.termId === activeTermId &&
-                                    !undoSelection.ids.includes(course.id)
-                                      ? ''
-                                      : undefined
-                                  }
-                                >
-                                  <div className="course-card-heading">
-                                    <h3>
-                                      <button
-                                        className="course-title"
-                                        onClick={() => setDetailCourse(course)}
-                                        type="button"
-                                      >
-                                        {course.name}
-                                      </button>
                                     </h3>
-                                    <div className="course-credit">
-                                      <strong>
-                                        {formatCredits(course.credits)}
-                                      </strong>
-                                      <span>学分</span>
-                                    </div>
-                                  </div>
-                                  <div className="course-tags">
-                                    <Badge variant="secondary">
-                                      {course.category}
-                                    </Badge>
-                                    {course.scheduleStatus === 'planned' && (
-                                      <Badge
-                                        className="bg-amber-50 text-amber-700"
-                                        variant="secondary"
+                                    {family && !comparison.mode && (
+                                      <button
+                                        className="family-back"
+                                        onClick={() => openFamily(course)}
                                       >
-                                        春季计划课程
-                                      </Badge>
+                                        更换班次 <ChevronRight size={13} />
+                                      </button>
                                     )}
+                                    <div className="entry-sub">
+                                      <span
+                                        className={
+                                          core ? 'core' : pro ? 'pro' : ''
+                                        }
+                                      >
+                                        {core
+                                          ? '核心课'
+                                          : pro
+                                            ? '专业课'
+                                            : course.category}
+                                      </span>
+                                      <span>
+                                        <UserRound />
+                                        {course.teacher || '教师待定'}
+                                      </span>
+                                      <span className="exam-compact">
+                                        {course.examMode || '考核待定'}
+                                      </span>
+                                      {selected && (
+                                        <span>
+                                          {designationLabel(
+                                            courseDesignation(course),
+                                          )}
+                                        </span>
+                                      )}
+                                      {course.schedules.length > 1 && (
+                                        <span className="linked-times">
+                                          {course.schedules.length}{' '}
+                                          个时段均需上课
+                                        </span>
+                                      )}
+                                    </div>
                                     {!isCourseApplicableToPlan(
                                       course,
                                       activePlan,
-                                    ) && (
-                                      <Badge
-                                        className="bg-slate-100 text-slate-600"
-                                        variant="secondary"
-                                      >
-                                        当前培养类型不适用
-                                      </Badge>
+                                    ) && <small>当前培养类型不适用</small>}
+                                    {degreeGap && !onlySelected && (
+                                      <small>
+                                        可补 {gapContributions.get(course.id)}{' '}
+                                        学分
+                                      </small>
                                     )}
-                                    {activePlan.coreCourses.includes(
-                                      course.name,
-                                    ) ? (
-                                      <Badge
-                                        className="bg-indigo-50 text-indigo-700"
-                                        variant="secondary"
-                                      >
-                                        方案核心课
-                                      </Badge>
-                                    ) : activePlan.professionalCourses.includes(
-                                        course.name,
-                                      ) ? (
-                                      <Badge
-                                        className="bg-indigo-50 text-indigo-700"
-                                        variant="secondary"
-                                      >
-                                        方案专业课
-                                      </Badge>
-                                    ) : null}
-                                    {isInnovationCourse(course) && (
-                                      <Badge variant="secondary">
-                                        创新创业
-                                      </Badge>
-                                    )}
-                                    {selected && (
-                                      <Badge variant="secondary">
-                                        {designationLabel(
-                                          courseDesignation(course),
-                                        )}
-                                      </Badge>
-                                    )}
-                                    {selected &&
-                                      courseDesignation(course) ===
-                                        'degree' && (
-                                        <Badge variant="outline">
-                                          {recognitionStatusLabel(
-                                            getCourseRoleEligibility(
-                                              course,
-                                              activePlan,
-                                            ).status,
-                                          )}
-                                        </Badge>
-                                      )}
                                   </div>
-                                  <div className="course-divider my-3.5 h-px bg-slate-100" />
-                                  <div className="course-people grid grid-cols-2 gap-3 text-sm">
-                                    <div className="info-pair">
-                                      <Users />
-                                      <span>
-                                        <strong>{course.teacher}</strong>
-                                        <small>任课教师</small>
-                                      </span>
-                                    </div>
-                                    <div className="info-pair">
-                                      <GraduationCap />
-                                      <span>
-                                        <strong>{course.subject}</strong>
-                                        <small>{course.college}</small>
-                                      </span>
-                                    </div>
-                                  </div>
-                                  <div className="course-extra mt-4">
-                                    <span>
-                                      <ClipboardCheck />{' '}
-                                      {course.examMode || '考试方式待定'}
-                                    </span>
-                                    <span>
-                                      <Presentation />{' '}
-                                      {course.teachingMode || '授课方式待定'}
-                                    </span>
-                                    <span>
-                                      <Clock3 /> {course.hours || '学时待定'}
-                                    </span>
-                                  </div>
-                                  {peers.length > 0 && (
-                                    <div className="course-conflict-note">
-                                      <Zap />
-                                      <span>
-                                        与{' '}
-                                        {peers
-                                          .map((peer) => peer.name)
-                                          .join('、')}{' '}
-                                        的上课时间冲突
-                                      </span>
-                                    </div>
-                                  )}
-                                  <div className="course-time-block">
-                                    <div className="course-schedule-label">
-                                      <CalendarDays aria-hidden="true" />
-                                      上课安排
-                                      {course.schedules.length > 1 &&
-                                        '（全部时段均需上课）'}
-                                    </div>
+                                  <div
+                                    className="hs-time-cell"
+                                    data-multiple={course.schedules.length > 1}
+                                  >
                                     <CourseTimes
                                       course={course}
                                       peers={peers}
                                     />
+                                    {!selected && !comparison.mode && (
+                                      <button
+                                        aria-label={'试排' + course.name}
+                                        title="试排到课表"
+                                        onClick={() => tryCourse(course)}
+                                      />
+                                    )}
                                   </div>
-                                  <div className="course-enrollment">
-                                    {formatEnrollment(course)}
-                                  </div>
-                                  <div className="course-card-footer">
+                                  <span className="exam-column">
+                                    {course.examMode || '待公布'}
+                                  </span>
+                                  <strong className="entry-credit">
+                                    {formatCredits(course.credits)}
+                                    <small> 学分</small>
+                                  </strong>
+                                  <div className="entry-action">
+                                    {course.schedules.length > 1 && (
+                                      <small className="meeting-count">
+                                        {course.schedules.length} 个时段均须上课
+                                      </small>
+                                    )}
                                     {!comparison.mode && !selected && (
                                       <button
-                                        className="card-trial"
-                                        type="button"
-                                        onClick={() => tryCourse(course)}
+                                        className="phone-preview"
+                                        onClick={() => {
+                                          tryCourse(course);
+                                        }}
                                       >
                                         试排
                                       </button>
                                     )}
-                                    {comparison.mode && (
-                                      <label className="candidate-check">
+                                    {comparison.mode ? (
+                                      <label>
                                         <input
                                           type="checkbox"
                                           checked={comparison.ids.includes(
@@ -5840,39 +5772,277 @@ export default function CourseExplorer({
                                             candidates.length >= 3 &&
                                             !comparison.ids.includes(course.id)
                                           }
-                                          aria-label={`对比：${course.name}`}
+                                          aria-label={'对比：' + course.name}
                                           onChange={() =>
                                             toggleCandidate(course.id)
                                           }
-                                        />{' '}
+                                        />
                                         对比
                                       </label>
+                                    ) : (
+                                      <button
+                                        disabled={!storageReady}
+                                        aria-pressed={selected}
+                                        aria-label={
+                                          (selected ? '移除' : '选择') +
+                                          course.name
+                                        }
+                                        onClick={() => toggleCourse(course.id)}
+                                        title={
+                                          selected
+                                            ? '移出课表'
+                                            : same
+                                              ? '查看换班影响'
+                                              : '加入课表'
+                                        }
+                                      >
+                                        {selected ? (
+                                          <Check />
+                                        ) : same ? (
+                                          <ArrowLeftRight />
+                                        ) : (
+                                          <Plus />
+                                        )}
+                                        {selected
+                                          ? '已选'
+                                          : same
+                                            ? '换班'
+                                            : '加入'}
+                                      </button>
                                     )}
-                                    <button
-                                      className="course-detail-link"
-                                      type="button"
-                                      onClick={() => setDetailCourse(course)}
-                                    >
-                                      课程详情
-                                      <ArrowRight />
-                                    </button>
-                                    <Button
-                                      disabled={!storageReady}
-                                      variant={selected ? 'outline' : 'default'}
-                                      aria-pressed={selected}
-                                      aria-label={
-                                        (selected ? '移除' : '选择') +
-                                        course.name
-                                      }
-                                      onClick={() => toggleCourse(course.id)}
-                                    >
-                                      {selected ? <CheckCircle2 /> : <Plus />}
-                                      {selected ? '已选 · 移除' : '加入课表'}
-                                    </Button>
                                   </div>
+                                  {peers.length > 0 && (
+                                    <div className="row-clash">
+                                      <TriangleAlert />
+                                      {peers
+                                        .map(
+                                          (peer) =>
+                                            '与' +
+                                            peer.name +
+                                            '冲突，' +
+                                            [
+                                              ...new Set(
+                                                getConflictSlots(
+                                                  course,
+                                                  peer,
+                                                ).map(formatConflictSlot),
+                                              ),
+                                            ].join('、'),
+                                        )
+                                        .join('；')}
+                                    </div>
+                                  )}
                                 </article>
                               );
-                            })}
+                            }
+                            return (
+                              <article
+                                className={`course-card ${selected ? 'course-card-selected' : ''} ${conflict ? 'course-card-conflict' : ''}`}
+                                key={course.id}
+                                data-recent-selection={
+                                  selected &&
+                                  undoSelection?.termId === activeTermId &&
+                                  !undoSelection.ids.includes(course.id)
+                                    ? ''
+                                    : undefined
+                                }
+                              >
+                                <div className="course-card-heading">
+                                  <h3>
+                                    <button
+                                      className="course-title"
+                                      onClick={() => setDetailCourse(course)}
+                                      type="button"
+                                    >
+                                      {course.name}
+                                    </button>
+                                  </h3>
+                                  <div className="course-credit">
+                                    <strong>
+                                      {formatCredits(course.credits)}
+                                    </strong>
+                                    <span>学分</span>
+                                  </div>
+                                </div>
+                                {family && !comparison.mode && (
+                                  <button
+                                    className="family-back"
+                                    onClick={() => openFamily(course)}
+                                  >
+                                    更换班次
+                                  </button>
+                                )}
+                                <div className="course-tags">
+                                  <Badge variant="secondary">
+                                    {course.category}
+                                  </Badge>
+                                  {course.scheduleStatus === 'planned' && (
+                                    <Badge
+                                      className="bg-amber-50 text-amber-700"
+                                      variant="secondary"
+                                    >
+                                      春季计划课程
+                                    </Badge>
+                                  )}
+                                  {!isCourseApplicableToPlan(
+                                    course,
+                                    activePlan,
+                                  ) && (
+                                    <Badge
+                                      className="bg-slate-100 text-slate-600"
+                                      variant="secondary"
+                                    >
+                                      当前培养类型不适用
+                                    </Badge>
+                                  )}
+                                  {activePlan.coreCourses.includes(
+                                    course.name,
+                                  ) ? (
+                                    <Badge
+                                      className="bg-indigo-50 text-indigo-700"
+                                      variant="secondary"
+                                    >
+                                      方案核心课
+                                    </Badge>
+                                  ) : activePlan.professionalCourses.includes(
+                                      course.name,
+                                    ) ? (
+                                    <Badge
+                                      className="bg-indigo-50 text-indigo-700"
+                                      variant="secondary"
+                                    >
+                                      方案专业课
+                                    </Badge>
+                                  ) : null}
+                                  {isInnovationCourse(course) && (
+                                    <Badge variant="secondary">创新创业</Badge>
+                                  )}
+                                  {selected && (
+                                    <Badge variant="secondary">
+                                      {designationLabel(
+                                        courseDesignation(course),
+                                      )}
+                                    </Badge>
+                                  )}
+                                  {selected &&
+                                    courseDesignation(course) === 'degree' && (
+                                      <Badge variant="outline">
+                                        {recognitionStatusLabel(
+                                          getCourseRoleEligibility(
+                                            course,
+                                            activePlan,
+                                          ).status,
+                                        )}
+                                      </Badge>
+                                    )}
+                                </div>
+                                <div className="course-divider my-3.5 h-px bg-slate-100" />
+                                <div className="course-people grid grid-cols-2 gap-3 text-sm">
+                                  <div className="info-pair">
+                                    <Users />
+                                    <span>
+                                      <strong>{course.teacher}</strong>
+                                      <small>任课教师</small>
+                                    </span>
+                                  </div>
+                                  <div className="info-pair">
+                                    <GraduationCap />
+                                    <span>
+                                      <strong>{course.subject}</strong>
+                                      <small>{course.college}</small>
+                                    </span>
+                                  </div>
+                                </div>
+                                <div className="course-extra mt-4">
+                                  <span>
+                                    <ClipboardCheck />{' '}
+                                    {course.examMode || '考试方式待定'}
+                                  </span>
+                                  <span>
+                                    <Presentation />{' '}
+                                    {course.teachingMode || '授课方式待定'}
+                                  </span>
+                                  <span>
+                                    <Clock3 /> {course.hours || '学时待定'}
+                                  </span>
+                                </div>
+                                {peers.length > 0 && (
+                                  <div className="course-conflict-note">
+                                    <Zap />
+                                    <span>
+                                      与{' '}
+                                      {peers
+                                        .map((peer) => peer.name)
+                                        .join('、')}{' '}
+                                      的上课时间冲突
+                                    </span>
+                                  </div>
+                                )}
+                                <div className="course-time-block">
+                                  <div className="course-schedule-label">
+                                    <CalendarDays aria-hidden="true" />
+                                    上课安排
+                                    {course.schedules.length > 1 &&
+                                      '（全部时段均需上课）'}
+                                  </div>
+                                  <CourseTimes course={course} peers={peers} />
+                                </div>
+                                <div className="course-enrollment">
+                                  {formatEnrollment(course)}
+                                </div>
+                                <div className="course-card-footer">
+                                  {!comparison.mode && !selected && (
+                                    <button
+                                      className="card-trial"
+                                      type="button"
+                                      onClick={() => tryCourse(course)}
+                                    >
+                                      试排
+                                    </button>
+                                  )}
+                                  {comparison.mode && (
+                                    <label className="candidate-check">
+                                      <input
+                                        type="checkbox"
+                                        checked={comparison.ids.includes(
+                                          course.id,
+                                        )}
+                                        disabled={
+                                          candidates.length >= 3 &&
+                                          !comparison.ids.includes(course.id)
+                                        }
+                                        aria-label={`对比：${course.name}`}
+                                        onChange={() =>
+                                          toggleCandidate(course.id)
+                                        }
+                                      />{' '}
+                                      对比
+                                    </label>
+                                  )}
+                                  <button
+                                    className="course-detail-link"
+                                    type="button"
+                                    onClick={() => setDetailCourse(course)}
+                                  >
+                                    课程详情
+                                    <ArrowRight />
+                                  </button>
+                                  <Button
+                                    disabled={!storageReady}
+                                    variant={selected ? 'outline' : 'default'}
+                                    aria-pressed={selected}
+                                    aria-label={
+                                      (selected ? '移除' : '选择') + course.name
+                                    }
+                                    onClick={() => toggleCourse(course.id)}
+                                  >
+                                    {selected ? <CheckCircle2 /> : <Plus />}
+                                    {selected ? '已选 · 移除' : '加入课表'}
+                                  </Button>
+                                </div>
+                              </article>
+                            );
+                          })}
                         </div>
                       ) : (
                         <div className="empty-state">
@@ -5914,7 +6084,7 @@ export default function CourseExplorer({
                         </div>
                       )}
 
-                      {visibleCount < filteredCourses.length && (
+                      {!sections && visibleCount < directory.length && (
                         <div className="mt-6 flex justify-center">
                           <Button
                             className="h-11 rounded-xl px-6"
@@ -5926,7 +6096,7 @@ export default function CourseExplorer({
                             variant="outline"
                           >
                             <ChevronDown /> 显示更多课程（已显示 {visibleCount}{' '}
-                            / {filteredCourses.length}）
+                            / {directory.length}）
                           </Button>
                         </div>
                       )}

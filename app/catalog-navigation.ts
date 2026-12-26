@@ -17,6 +17,7 @@ export type CatalogBrowse = {
   category: string;
   day: string;
   onlyNoConflict: boolean;
+  multiOnly?: boolean;
   onlySelected: boolean;
   scope: PlanScope;
   scrollY: number;
@@ -78,6 +79,7 @@ export function catalogNavigationReducer(
       'category',
       'day',
       'onlyNoConflict',
+      'multiOnly',
       'scope',
     ].some((key) => key in action.patch);
     return {
