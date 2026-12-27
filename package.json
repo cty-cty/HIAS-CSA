@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vinext dev",
     "build": "node scripts/build-site.mjs",
+    "postbuild:offline": "node scripts/package-pages.mjs --ci",
     "build:offline": "vite build --config vite.offline.config.ts && node scripts/package-offline.mjs && node scripts/validate-offline.mjs",
     "start": "wrangler dev --config dist/server/wrangler.json",
     "lint": "oxlint",

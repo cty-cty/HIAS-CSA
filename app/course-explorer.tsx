@@ -3669,7 +3669,7 @@ export default function CourseExplorer({
         payload,
         summary: [
           payload.daily
-            ? `备份含 ${payload.daily.items.length} 条日程和待办，将覆盖本机工作台数据。`
+            ? `备份含 ${payload.daily.items.length} 条日程和待办、${payload.daily.changes?.length ?? 0} 条调课记录，将覆盖本机工作台数据。`
             : '旧版备份不包含工作台数据，保留本机日程与待办。',
           `将覆盖本机全部选课方案，备份含 ${archived.length} 套非当前方案。请先导出本机备份。`,
           `将新增 ${added} 个课程数据集，替换 ${replaced} 个同名数据集。`,

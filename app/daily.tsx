@@ -7,6 +7,9 @@ import {
 } from 'react';
 import {
   BookOpen,
+  Landmark,
+  Bell,
+  Search,
   CalendarCheck,
   CalendarDays,
   Check,
@@ -23,6 +26,11 @@ import {
 } from 'lucide-react';
 import type { Course } from './course-explorer';
 import {
+  upcomingEvent,
+  changeKey,
+  replaceChange,
+  type Change,
+  deadlineWindow,
   dayIndex,
   minutes,
   monday,
@@ -39,11 +47,15 @@ import {
 } from './daily-model';
 import { sectionNumber } from './section-groups';
 
+import { AdjustActions, AdjustFields, ChangeRow, action } from './daily-adjust';
+import { Campus } from './daily-campus';
 const days = '一二三四五六日';
 const short = (day: string) =>
   Number(day.slice(5, 7)) + ' 月 ' + Number(day.slice(8)) + ' 日';
 const label = (day: string) => short(day) + ' · 星期' + days[dayIndex(day)];
 type Panel =
+  | { kind: 'adjust'; x: Change }
+  | { kind: 'changes' }
   | { kind: 'detail'; event: Appointment }
   | { kind: 'conflict'; events: Appointment[] }
   | { kind: 'setup' }
@@ -89,6 +101,10 @@ export function Daily({
   const [view, setView] = useState(0),
     [cursor, setCursor] = useState(''),
     [expanded, setExpanded] = useState(false);
+  const [filter, setFilter] = useState<'全部' | '今天' | '逾期' | '近七天'>(
+    '全部',
+  );
+  const [keyword, setKeyword] = useState('');
   const [panel, setPanel] = useState<Panel | null>(null),
     [warning, setWarning] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
@@ -99,12 +115,38 @@ export function Daily({
     anchor = config?.start || start;
   const fixed = config?.fixed,
     courses = fixed ? all.filter((c) => fixed.ids.includes(c.id)) : selected;
+  const changes = data.changes?.filter((x) => x.term === term) ?? [];
   const week = teachingWeek(date, anchor),
-    events = weekEvents(date, anchor, periods, duration, courses, data.items);
+    events = weekEvents(
+      date,
+      anchor,
+      periods,
+      duration,
+      courses,
+      data.items,
+      changes,
+    );
   const list = events.filter((e) => e.date === date);
   const next = list.find(
     (e) => date > today || (date === today && e.end > time),
   );
+  const upcoming =
+    date === today && !next
+      ? upcomingEvent(
+          today,
+          events,
+          weekEvents(
+            shift(first, 7),
+            anchor,
+            periods,
+            duration,
+            courses,
+            data.items,
+            changes,
+          ),
+        )
+      : undefined;
+  const featured = next ?? upcoming;
   const active = next && date === today && next.time <= time;
   const delta = next
     ? minutes(active ? next.end : next.time) - minutes(time)
@@ -118,14 +160,39 @@ export function Daily({
         Number(!!a.done) - Number(!!b.done) ||
         (a.date + a.time).localeCompare(b.date + b.time),
     );
+  const lateTask = (t: Entry) => !t.done && t.date + t.time < today + time;
+  const tomorrow = shift(today, 1);
+  const urgent =
+    date === today ? todos.filter((t) => !t.done && t.date <= tomorrow) : [];
+  const reminders = urgent.find((t) => !lateTask(t)) ?? urgent.at(-1);
   const tasks =
     view === 2
-      ? todos
-      : todos.filter(
-          (t) =>
-            (t.date >= first && t.date <= last) ||
-            (first === monday(today) && !t.done && t.date < first),
-        );
+      ? todos.filter((t) => {
+          if (
+            ![t.title, t.note]
+              .join(' ')
+              .toLowerCase()
+              .includes(keyword.trim().toLowerCase())
+          )
+            return false;
+          if (filter === '今天') return t.date === today;
+          if (filter === '逾期') return lateTask(t);
+          if (filter === '近七天')
+            return t.date >= today && t.date <= shift(today, 6);
+          return true;
+        })
+      : deadlineWindow(todos, date, today);
+  function resetFilters() {
+    setFilter('全部');
+    setKeyword('');
+  }
+  function jump(day: string) {
+    setView(0);
+    setCursor(day === today ? '' : day);
+    window.scrollTo(0, 0);
+  }
+  const selectedDue =
+    date === today ? [] : tasks.filter((t) => t.date === date && !t.done);
   const done = tasks.filter((t) => t.done).length;
   const pending = courses.filter(
     (c) =>
@@ -134,6 +201,7 @@ export function Daily({
   );
   function go(v: number) {
     setView(v);
+    if (v === 2) resetFilters();
     if (!v) setCursor('');
     window.scrollTo(0, 0);
   }
@@ -161,7 +229,46 @@ export function Daily({
         const val = form.get(key);
         return typeof val === 'string' ? val.trim() : '';
       };
-    if (panel.kind === 'setup') {
+    if (panel.kind === 'adjust') {
+      const x =
+        panel.x.kind === 'cancel'
+          ? panel.x
+          : {
+              ...panel.x,
+              date: read('date'),
+              from: Number(read('from')),
+              to: Number(read('to')),
+              room: read('room'),
+            };
+      if (!validDate(x.date) || x.to < x.from)
+        return setWarning('请选择有效日期，结束节次不能早于起始节次。');
+      if (x.kind !== 'cancel') {
+        const target = weekEvents(
+          x.date,
+          anchor,
+          periods,
+          duration,
+          courses,
+          data.items,
+          replaceChange(changes, x),
+        );
+        const moved = target.find((e) => e.change === x);
+        if (!moved) return setWarning('课表来源已变化，请重新打开课程。');
+        const clash = target.find((e) => overlaps(moved, e));
+        if (clash)
+          return setWarning(
+            '与「' +
+              clash.title +
+              '」' +
+              clash.time +
+              '–' +
+              clash.end +
+              ' 冲突，请更换时间。',
+          );
+      }
+      if (!save({ ...data, changes: replaceChange(data.changes, x) })) return;
+      jump(x.kind === 'cancel' ? x.original : x.date);
+    } else if (panel.kind === 'setup') {
       const startDate = read('start');
       if (!validDate(startDate) || dayIndex(startDate) !== 0) {
         setWarning('请选择第一教学周的周一。');
@@ -222,7 +329,12 @@ export function Daily({
         })
       )
         return;
-      if (task && (view === 1 || record.date < first || record.date > last))
+      if (task && view === 2 && !item) resetFilters();
+      if (
+        task &&
+        (view === 1 ||
+          (view === 0 && !deadlineWindow([record], date, today).length))
+      )
         go(2);
       if (!task) {
         setCursor(record.date === today ? '' : record.date);
@@ -234,8 +346,14 @@ export function Daily({
   const add = () => open({ kind: 'edit', task: false });
   const nav = (
     <nav aria-label="工作台导航">
-      {['今日', '周课表', '待办', '选课助手'].map((v, i) => {
-        const Icon = [CalendarCheck, CalendarDays, ListChecks, BookOpen][i];
+      {['今日', '周课表', '待办', '选课助手', '校园'].map((v, i) => {
+        const Icon = [
+          CalendarCheck,
+          CalendarDays,
+          ListChecks,
+          BookOpen,
+          Landmark,
+        ][i];
         return (
           <button
             key={v}
@@ -281,54 +399,80 @@ export function Daily({
     : anchor
       ? '非教学周'
       : '待设置校历';
-  const empty = !courses.length
-    ? '还没有选课'
-    : !anchor
-      ? '设置开学日期'
-      : list.length
-        ? '当天安排已结束'
-        : '这一天没有安排';
+  const empty =
+    date < today
+      ? list.length
+        ? '当日安排已结束'
+        : '这一天没有安排'
+      : !courses.length
+        ? '还没有选课'
+        : !anchor
+          ? '设置开学日期'
+          : list.length
+            ? '当天安排已结束'
+            : '这一天没有安排';
   const hero = (
     <section className="hero">
       <div className="cap">
-        {label(date)}
+        {upcoming
+          ? (upcoming.date === tomorrow ? '明天' : short(upcoming.date)) +
+            ' · 星期' +
+            days[dayIndex(upcoming.date)]
+          : label(date)}
         <i />
-        {weekText}
+        {upcoming ? '下一项安排' : weekText}
       </div>
-      <h1>{next?.title ?? empty}</h1>
-      {next ? (
+      <h1>
+        {featured?.change &&
+          (featured.change.kind === 'extra' ? '补课 · ' : '调课 · ')}
+        {featured?.title ?? empty}
+      </h1>
+      {featured ? (
         <>
           <div className="meta">
             <span>
               <Clock3 size={18} />
-              {next.time}–{next.end}
+              {featured.time}–{featured.end}
             </span>
             <span>
               <MapPin size={18} />
-              {next.note || '地点待定'}
+              {featured.note || '地点待定'}
             </span>
-            {next.course && (
+            {featured.course && (
               <span>
                 <UserRound size={18} />
-                {next.course.teacher}
+                {featured.course.teacher}
               </span>
             )}
           </div>
-          <button onClick={() => inspect(next)}>
+          <button
+            onClick={() => (upcoming ? jump(upcoming.date) : inspect(featured))}
+          >
             <b>
-              {active
-                ? '正在进行'
-                : date === today
-                  ? next.course
-                    ? '下一节课'
-                    : '下一项安排'
-                  : '首项安排'}
-              {date === today &&
+              {upcoming
+                ? upcoming.date === tomorrow
+                  ? '查看明天安排'
+                  : '查看当天安排'
+                : active
+                  ? '正在进行'
+                  : date === today
+                    ? featured.course
+                      ? '下一节课'
+                      : '下一项安排'
+                    : '首项安排'}
+              {!upcoming &&
+                date === today &&
                 ' · ' + delta + ' 分钟后' + (active ? '结束' : '开始')}
               <ChevronRight size={18} />
             </b>
           </button>
         </>
+      ) : date < today ? (
+        <button onClick={() => jump(today)}>
+          <b>
+            回到今天 <ChevronRight size={18} />
+          </b>
+        </button>
       ) : !courses.length ? (
         <button onClick={catalog}>
           <b>
@@ -340,7 +484,7 @@ export function Daily({
           <b>设置第一教学周</b>
         </button>
       ) : (
-        <button onClick={() => setCursor(shift(date, 1))}>
+        <button onClick={() => jump(shift(date, 1))}>
           <b>
             查看下一天 <ChevronRight size={18} />
           </b>
@@ -352,6 +496,7 @@ export function Daily({
     const past = e.date < today || (e.date === today && e.end <= time);
     return (
       <button
+        type="button"
         key={e.item?.id || e.course?.id + '-' + e.time + e.note}
         className={
           'event ' + (e === next ? 'live' : past ? 'past' : e.item ? 'lab' : '')
@@ -364,7 +509,10 @@ export function Daily({
         </time>
         <i />
         <span>
-          <strong>{e.title}</strong>
+          <strong>
+            {e.change && (e.change.kind === 'extra' ? '补课 · ' : '调课 · ')}
+            {e.title}
+          </strong>
           <small>
             {e.note || '地点待定'}　·　
             {e.course
@@ -377,6 +525,30 @@ export function Daily({
       </button>
     );
   }
+  const history = () => open({ kind: 'changes' });
+  const courseName = (x: Change) =>
+    all.find((c) => c.id === x.courseId)?.name ?? x.courseId;
+  const hidden = changes.filter(
+    (x) =>
+      x.kind !== 'extra' &&
+      x.original === date &&
+      courses.some((c) => c.id === x.courseId),
+  );
+  const records = changes.length > 0 && (
+    <button className="record-link" onClick={history}>
+      {view === 0 && hidden.length
+        ? hidden
+            .map(
+              (x) =>
+                courseName(x) +
+                (x.kind === 'cancel' ? ' 本次停课' : ' 调至 ' + short(x.date)),
+            )
+            .join('、') + ' · '
+        : ''}
+      调课记录 · {changes.length}
+      <ChevronRight size={16} />
+    </button>
+  );
   const agenda = (
     <section className="panel">
       <div className="spread">
@@ -398,7 +570,7 @@ export function Daily({
               className={x === date ? 'on' : ''}
               aria-pressed={x === date}
               aria-label={label(x)}
-              onClick={() => setCursor(x === today ? '' : x)}
+              onClick={() => jump(x)}
             >
               {x === today ? '今天' : '周' + s}
               <b>{Number(x.slice(8))}</b>
@@ -410,7 +582,44 @@ export function Daily({
         })}
       </div>
       <div>
-        {list.length ? list.map(eventRow) : <p className="empty">暂无日程</p>}
+        {selectedDue.map((t) => (
+          <button
+            key={t.id}
+            className="deadline-hint selected-due"
+            onClick={() => open({ kind: 'edit', task: true, item: t })}
+          >
+            <Bell size={16} />
+            <span>{t.time} 截止</span>
+            <strong>{t.title}</strong>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+        {reminders && (
+          <button
+            className="deadline-hint"
+            data-late={lateTask(reminders)}
+            onClick={() => open({ kind: 'edit', item: reminders, task: true })}
+          >
+            <Bell size={16} />
+            <span>
+              {lateTask(reminders)
+                ? '已逾期'
+                : reminders.date === today
+                  ? '今天'
+                  : '明天'}{' '}
+              {reminders.time}
+            </span>
+            <strong>{reminders.title}</strong>
+            <ChevronRight size={16} />
+          </button>
+        )}
+        {list.length ? (
+          list.map(eventRow)
+        ) : (
+          <p className="empty">
+            {upcoming ? '今天没有课程或日程' : '暂无日程'}
+          </p>
+        )}
       </div>
       <div className="spread slot">
         <button className="link" onClick={add}>
@@ -425,11 +634,7 @@ export function Daily({
     <section className="panel">
       <div className="spread">
         <h2>
-          {view === 2
-            ? '全部待办'
-            : first === monday(today)
-              ? '本周待办'
-              : '该周待办'}
+          {view === 2 ? '我的待办' : date === today ? '近期待办' : '该周待办'}
           <small>
             已完成 {done} / {tasks.length}
           </small>
@@ -442,21 +647,57 @@ export function Daily({
           <Plus size={18} />
         </button>
       </div>
+      {view === 2 && (
+        <>
+          <label className="task-search">
+            <Search size={17} />
+            <input
+              type="search"
+              aria-label="搜索待办"
+              placeholder="搜索任务、课程或项目"
+              value={keyword}
+              onChange={(e) => setKeyword(e.target.value)}
+            />
+          </label>
+          <div className="task-filters">
+            {(['全部', '今天', '近七天', '逾期'] as const).map((f) => (
+              <button
+                key={f}
+                aria-pressed={filter === f}
+                onClick={() => setFilter(f)}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {view === 0 && date === today && tasks.length > 0 && (
+        <small className="range-note">
+          未来七天{tasks.some((t) => t.date < today) ? ' · 含此前逾期项' : ''}
+        </small>
+      )}
       <div className="summary">
         <div
           style={{ width: (100 * done) / Math.max(tasks.length, 1) + '%' }}
         />
       </div>
-      {!tasks.length && (
-        <button
-          className="empty"
-          onClick={() => open({ kind: 'edit', task: true })}
-        >
-          添加作业、汇报或考试截止时间
+      {!tasks.length && view === 2 && (filter !== '全部' || keyword) ? (
+        <button className="empty" onClick={resetFilters}>
+          没有匹配的待办 · 查看全部
         </button>
+      ) : (
+        !tasks.length && (
+          <button
+            className="empty"
+            onClick={() => open({ kind: 'edit', task: true })}
+          >
+            添加作业、汇报或考试截止时间
+          </button>
+        )
       )}
       {tasks
-        .filter((t) => expanded || !t.done)
+        .filter((t) => expanded || !t.done || (view === 2 && keyword.trim()))
         .map((t) => {
           const late = t.date + t.time < today + time;
           return (
@@ -508,7 +749,7 @@ export function Daily({
             </div>
           );
         })}
-      {!!done && (
+      {!!done && !(view === 2 && keyword.trim()) && (
         <button className="link" onClick={() => setExpanded(!expanded)}>
           {expanded ? '收起' : '查看'}已完成的 {done} 项{' '}
           <ChevronRight size={16} />
@@ -527,13 +768,20 @@ export function Daily({
         </h2>
         {navWeek}
       </div>
+      {records}
       <div className="board">
         <span>节</span>
         {Array.from(days, (s, i) => (
           <span className={shift(first, i) === today ? 'now' : ''} key={s}>
-            周{s}
-            <br />
-            {Number(shift(first, i).slice(8))}
+            <button
+              className="board-date"
+              aria-label={'查看' + label(shift(first, i)) + '的安排'}
+              onClick={() => jump(shift(first, i))}
+            >
+              周{s}
+              <br />
+              {Number(shift(first, i).slice(8))}
+            </button>
           </span>
         ))}
         {periods.map((p, i) =>
@@ -562,14 +810,20 @@ export function Daily({
                   : inspect(e)
               }
             >
-              {overlap ? members.length + ' 门冲突' : e.title}
+              {overlap
+                ? members.length + ' 门冲突'
+                : (e.change
+                    ? e.change.kind === 'extra'
+                      ? '补 · '
+                      : '调 · '
+                    : '') + e.title}
               <small>{overlap ? '查看' : e.note}</small>
             </button>
           );
         })}
       </div>
       <div className="source">
-        点击课程查看全部时段
+        点日期看安排，点课程看详情
         <button onClick={() => go(0)}>
           返回今日 <ChevronRight size={15} />
         </button>
@@ -617,6 +871,7 @@ export function Daily({
         {view === 0 ? (
           <>
             {hero}
+            {records}
             <div className="daily-columns">
               {agenda}
               {todo}
@@ -624,17 +879,19 @@ export function Daily({
           </>
         ) : view === 1 ? (
           board
+        ) : view === 4 ? (
+          <Campus />
         ) : (
           todo
         )}
-        <div className="calendar-source">{source}</div>
-        {pending.length > 0 && (
+        {view !== 4 && <div className="calendar-source">{source}</div>}
+        {view !== 4 && pending.length > 0 && (
           <p className="notice">
             上课时间待定，暂未完整排入课表：
             {pending.map((c) => c.name).join('、')}
           </p>
         )}
-        {fixed && courses.length < fixed.ids.length && (
+        {view !== 4 && fixed && courses.length < fixed.ids.length && (
           <p className="notice">
             部分固定课程在当前数据中未找到，请检查课表来源。
           </p>
@@ -647,7 +904,13 @@ export function Daily({
         onCancel={() => setPanel(null)}
       >
         {panel && (
-          <form key={panel.kind} onSubmit={submit}>
+          <form
+            key={panel.kind}
+            onSubmit={submit}
+            onChange={() => {
+              if (warning) setWarning('');
+            }}
+          >
             <div className="spread">
               <h2 id="daily-title">
                 {detail?.name ??
@@ -658,12 +921,56 @@ export function Daily({
                       ? '课表来源与校历'
                       : panel.kind === 'conflict'
                         ? '冲突课程'
-                        : '确定删除？')}
+                        : panel.kind === 'adjust'
+                          ? action[panel.x.kind]
+                          : panel.kind === 'changes'
+                            ? '本学期调课记录'
+                            : '确定删除？')}
               </h2>
               <button type="button" aria-label="关闭" onClick={close}>
                 <X size={20} />
               </button>
             </div>
+            {panel.kind === 'adjust' && (
+              <AdjustFields
+                x={panel.x}
+                name={courseName(panel.x)}
+                periods={periods}
+                duration={duration}
+                warning={warning}
+              />
+            )}
+            {panel.kind === 'changes' && (
+              <>
+                {[...changes].reverse().map((x) => (
+                  <ChangeRow
+                    key={changeKey(x)}
+                    x={x}
+                    name={
+                      courseName(x) +
+                      (courses.some((c) => c.id === x.courseId)
+                        ? ''
+                        : '（未在当前课表）')
+                    }
+                    visit={() => {
+                      close();
+                      jump(x.kind === 'cancel' ? x.original : x.date);
+                    }}
+                    restore={() => {
+                      if (
+                        save({
+                          ...data,
+                          changes: replaceChange(data.changes, x, true),
+                        })
+                      ) {
+                        close();
+                        jump(x.original);
+                      }
+                    }}
+                  />
+                ))}
+              </>
+            )}
             {panel.kind === 'conflict' && (
               <div>{panel.events.map(eventRow)}</div>
             )}
@@ -673,6 +980,15 @@ export function Daily({
                   {detail.teacher}　·　{detail.credits} 学分　·　
                   {detail.examMode}
                 </p>
+                {panel.kind === 'detail' && (
+                  <AdjustActions
+                    term={term}
+                    changes={changes}
+                    event={panel.event}
+                    edit={(x) => open({ kind: 'adjust', x })}
+                    history={history}
+                  />
+                )}
                 <strong>全部上课安排</strong>
                 {detail.schedules.map((s, i) => (
                   <p key={i}>
@@ -808,7 +1124,7 @@ export function Daily({
                 </button>
               </>
             )}
-            {(warning || error) && (
+            {((warning && panel.kind !== 'adjust') || error) && (
               <p role="alert" className="danger">
                 {warning || '未能保存，请检查浏览器存储空间。'}
               </p>

@@ -14,7 +14,55 @@ export type CalendarSetup = {
   start: string;
   fixed?: { name: string; ids: string[] };
 };
-export type DailyData = { items: Entry[]; calendars: CalendarSetup[] };
+export type Change = {
+  term: string;
+  courseId: string;
+  original: string;
+  start: number;
+  end: number;
+  kind: 'move' | 'extra' | 'cancel';
+  date: string;
+  from: number;
+  to: number;
+  room: string;
+};
+export function changeKey(c: Change) {
+  return JSON.stringify([
+    c.term,
+    c.courseId,
+    c.original,
+    c.start,
+    c.end,
+    c.kind === 'extra',
+  ]);
+}
+export function replaceChange(list: Change[] = [], c: Change, remove = false) {
+  const rest = list.filter((x) => changeKey(x) !== changeKey(c));
+  return remove ? rest : [...rest, c];
+}
+function slot(a: number, b: number) {
+  return (
+    Number.isInteger(a) && Number.isInteger(b) && a >= 1 && b <= 13 && a <= b
+  );
+}
+function validChange(c: Change) {
+  return (
+    c &&
+    typeof c.term === 'string' &&
+    typeof c.courseId === 'string' &&
+    validDate(c.original) &&
+    validDate(c.date) &&
+    slot(c.start, c.end) &&
+    slot(c.from, c.to) &&
+    typeof c.room === 'string' &&
+    ['move', 'extra', 'cancel'].includes(c.kind)
+  );
+}
+export type DailyData = {
+  changes?: Change[];
+  items: Entry[];
+  calendars: CalendarSetup[];
+};
 export const emptyDaily: DailyData = { items: [], calendars: [] };
 export function validDate(v: unknown): v is string {
   return (
@@ -31,6 +79,10 @@ export function validDaily(v: unknown): v is DailyData {
   const x = v as DailyData;
   return (
     !!x &&
+    (x.changes === undefined ||
+      (Array.isArray(x.changes) &&
+        x.changes.every(validChange) &&
+        new Set(x.changes.map(changeKey)).size === x.changes.length)) &&
     Array.isArray(x.items) &&
     Array.isArray(x.calendars) &&
     x.items.every(
@@ -91,6 +143,7 @@ export type Appointment = {
   course?: Course;
   meeting?: Course['schedules'][number];
   item?: Entry;
+  change?: Change;
 };
 export function weekEvents(
   date: string,
@@ -99,32 +152,76 @@ export function weekEvents(
   duration: number,
   courses: Course[],
   items: Entry[],
+  changes: Change[] = [],
 ) {
   const first = monday(date),
     last = shift(first, 6),
     week = teachingWeek(date, start);
   const events: Appointment[] = [];
-  for (const c of courses)
+  for (const c of courses) {
+    const edits = changes.filter((x) => x.courseId === c.id);
     for (const s of c.schedules) {
       if (
-        !week ||
-        !s.weeks.includes(week) ||
         s.dayIndex < 0 ||
         s.dayIndex > 6 ||
         !periods[s.start - 1] ||
         !periods[s.end - 1]
       )
         continue;
-      events.push({
-        course: c,
-        meeting: s,
-        title: c.name.split(/-\d+班/)[0].replace(/^英语A$/, '英语 A'),
-        date: shift(first, s.dayIndex),
-        time: periods[s.start - 1],
-        end: clock(minutes(periods[s.end - 1]) + duration),
-        note: s.room || '地点待定',
-      });
+      const original = shift(first, s.dayIndex);
+      const matches = edits.filter(
+        (x) =>
+          x.start === s.start &&
+          x.end === s.end &&
+          dayIndex(x.original) === s.dayIndex &&
+          s.weeks.includes(teachingWeek(x.original, start)),
+      );
+      function add(meeting: typeof s, when: string, change?: Change) {
+        events.push({
+          course: c,
+          meeting,
+          change,
+          title: c.name.split(/-\d+班/)[0].replace(/^英语A$/, '英语 A'),
+          date: when,
+          time: periods[meeting.start - 1],
+          end: clock(minutes(periods[meeting.end - 1]) + duration),
+          note: meeting.room || '地点待定',
+        });
+      }
+      if (
+        week &&
+        s.weeks.includes(week) &&
+        !matches.some((x) => x.original === original && x.kind !== 'extra')
+      )
+        add(s, original);
+      for (const x of matches) {
+        if (
+          x.kind === 'cancel' ||
+          x.date < first ||
+          x.date > last ||
+          !periods[x.from - 1] ||
+          !periods[x.to - 1]
+        )
+          continue;
+        const day = dayIndex(x.date);
+        add(
+          {
+            ...s,
+            dayIndex: day,
+            day: '周' + '一二三四五六日'[day],
+            start: x.from,
+            end: x.to,
+            room: x.room,
+            weeks: [week],
+            weeksText: x.date,
+            periodText: x.from + '–' + x.to + '节',
+          },
+          x.date,
+          x,
+        );
+      }
     }
+  }
   for (const t of items)
     if (t.end && t.date >= first && t.date <= last)
       events.push({ ...t, end: t.end, item: t });
@@ -167,4 +264,26 @@ export function timetableBlocks(events: Appointment[]) {
       });
   }
   return blocks;
+}
+
+// Look past the Sunday boundary without repeating a course in a week it skips.
+export function upcomingEvent(
+  today: string,
+  week: Appointment[],
+  following: Appointment[],
+) {
+  const through = shift(today, 7);
+  return [...week, ...following].find(
+    (e) => e.date > today && e.date <= through,
+  );
+}
+export function deadlineWindow(items: Entry[], date: string, today: string) {
+  const from = date === today ? today : monday(date),
+    through = shift(from, 6);
+  return items.filter(
+    (t) =>
+      !t.end &&
+      t.date <= through &&
+      (t.date >= from || (!t.done && date === today)),
+  );
 }

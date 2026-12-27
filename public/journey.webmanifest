@@ -1,0 +1,14 @@
+{
+ "name":"HIAS 研途 · 今日工作台与选课助手",
+ "short_name":"HIAS 研途",
+ "lang":"zh-CN",
+ "display":"standalone",
+ "scope":"./",
+ "start_url":"./",
+ "theme_color":"#146251",
+ "background_color":"#fbfaf6",
+ "icons":[
+ {"src":"./journey-192.png","type":"image/png","sizes":"192x192"},
+ {"src":"./journey-512.png","type":"image/png","sizes":"512x512"}
+ ]
+}
