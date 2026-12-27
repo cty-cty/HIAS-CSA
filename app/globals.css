@@ -13,6 +13,7 @@
 @import './plan-studio.css';
 @import './academic.css';
 @import './sections.css';
+@import './daily.css';
 
 @custom-variant dark (&:is(.dark *));
 

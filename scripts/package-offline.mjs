@@ -26,7 +26,7 @@ const html = `<!doctype html>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="light">
     <meta name="theme-color" content="#123f6b">
-    <title>HIAS-CSA 2026 秋季预选课助手（离线版）</title>
+    <title>HIAS 研途 · 今日工作台与选课助手（离线版）</title>
     <style>${css}</style>
   </head>
   <body>

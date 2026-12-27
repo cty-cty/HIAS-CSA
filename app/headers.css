@@ -1,3 +1,7 @@
+:root {
+  --hias-day: url(./headers/day.webp);
+  --hias-night: url(./headers/night.webp);
+}
 .campus.course-app.workspace-redesigned.lake-ui[data-art] {
   .art-switch {
     order: 2;
@@ -223,7 +227,7 @@
     height: clamp(192px, 16.7vw, 310px);
   }
   .hs-lake:before {
-    background-image: url(./headers/day.webp);
+    background-image: var(--hias-day);
     background-position: 58% var(--pos);
     mask-image: linear-gradient(90deg, transparent, black 22%);
   }
@@ -243,7 +247,7 @@
     --pos: 39%;
   }
   &[data-art='J'] .hs-lake:before {
-    background-image: url(./headers/night.webp);
+    background-image: var(--hias-night);
   }
   &[data-art='J'] .art-kicker span {
     color: #ffda9e;

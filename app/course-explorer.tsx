@@ -34,6 +34,16 @@ import {
   sectionNumber,
   courseTitle,
 } from './section-groups';
+import { Daily } from './daily';
+import {
+  campusTime,
+  teachingWeek,
+  dayIndex,
+  DAILY_KEY,
+  emptyDaily,
+  validDaily,
+  type DailyData,
+} from './daily-model';
 import { LakePlanner } from './lake-planner';
 import { WeekBoard } from './week-board';
 import { LakeMark, WeekMap } from './campus';
@@ -372,6 +382,7 @@ type WebMcpContext = {
 };
 
 type BackupPayload = {
+  daily?: DailyData;
   planBook?: PlanBook;
   version: number;
   app: 'HIAS-CSA';
@@ -413,14 +424,16 @@ function minutesOfTime(value: string) {
 }
 
 function weekOfDate(termStart: string, now: Date) {
-  const start = new Date(`${termStart}T00:00:00`);
+  const start = new Date(termStart);
   if (Number.isNaN(start.getTime())) return 1;
-  const diffDays = Math.floor((now.getTime() - start.getTime()) / 86400000);
+  const diffDays = Math.floor(
+    (Date.parse(campusTime(now).today) - start.getTime()) / 86400000,
+  );
   return Math.min(20, Math.max(1, Math.floor(diffDays / 7) + 1));
 }
 
-function currentPeriodState(now: Date) {
-  const minutes = now.getHours() * 60 + now.getMinutes();
+function currentPeriodState(time: string) {
+  const minutes = minutesOfTime(time);
   for (let index = 0; index < PERIOD_STARTS.length; index += 1) {
     const start = minutesOfTime(PERIOD_STARTS[index]);
     const end = start + LESSON_MINUTES;
@@ -1426,6 +1439,7 @@ export default function CourseExplorer({
   >(null);
   const [programPlanMessage, setProgramPlanMessage] = useState('');
   const [programPlanError, setProgramPlanError] = useState('');
+  const [daily, setDaily] = useState<DailyData>(emptyDaily);
   const [week, setWeek] = useState(() =>
     weekOfDate(DEFAULT_TERM_START, new Date()),
   );
@@ -1446,17 +1460,35 @@ export default function CourseExplorer({
     return () => window.clearTimeout(timer);
   }, []);
   useEffect(() => {
-    const timer = window.setInterval(() => setNowTick(new Date()), 60000);
-    return () => window.clearInterval(timer);
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      setNowTick(new Date());
+      timer = window.setTimeout(refresh, 60000 - (Date.now() % 60000) + 20);
+    };
+    timer = window.setTimeout(refresh, 60000 - (Date.now() % 60000) + 20);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, []);
-  const currentWeek = weekOfDate(termStartDate, nowTick);
-  const todayIndex = (nowTick.getDay() + 6) % 7;
-  const periodState = currentPeriodState(nowTick);
-  const inTerm =
-    activeTermId === DEFAULT_TERM_ID &&
-    nowTick.getTime() >= new Date(termStartDate + 'T00:00:00').getTime() &&
-    nowTick.getTime() <
-      new Date(termStartDate + 'T00:00:00').getTime() + 140 * 86400000;
+  const { today: campusDate, time: nowClockText } = campusTime(nowTick);
+  const anchor =
+    daily.calendars.find((c) => c.term === activeTermId)?.start ??
+    (activeTermId === DEFAULT_TERM_ID ? termStartDate : '');
+  const currentWeek = weekOfDate(anchor, nowTick);
+  const todayIndex = dayIndex(campusDate);
+  const periodState = currentPeriodState(nowClockText);
+  const inTerm = teachingWeek(campusDate, anchor) > 0;
+  useEffect(() => {
+    if (!anchor) return;
+    const t = window.setTimeout(
+      () => setWeek(weekOfDate(anchor, new Date())),
+      0,
+    );
+    return () => window.clearTimeout(t);
+  }, [anchor, activeTermId]);
   const isCurrentWeek = inTerm && week === currentWeek;
   const [freeFirst, setFreeFirst] = useState(false);
   const [peekId, setPeekId] = useState('');
@@ -1576,7 +1608,9 @@ export default function CourseExplorer({
   const dataFileRef = useRef<HTMLInputElement>(null);
   const programPlanFileRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
+  const storageReadFailed = useRef(false);
   const persistStorage = useCallback((entries: Array<[string, string]>) => {
+    if (storageReadFailed.current) return false;
     try {
       entries.forEach(([key, value]) =>
         window.localStorage.setItem(key, value),
@@ -1590,6 +1624,36 @@ export default function CourseExplorer({
       return false;
     }
   }, []);
+
+  const [catalog, setCatalog] = useState(false);
+  const [dailyError, setDailyError] = useState(false);
+  const saveDaily = useCallback(
+    (next: DailyData) => {
+      const ok =
+        validDaily(next) && persistStorage([[DAILY_KEY, JSON.stringify(next)]]);
+      setDailyError(!ok);
+      if (ok) setDaily(next);
+      return ok;
+    },
+    [persistStorage],
+  );
+  useEffect(() => {
+    function route() {
+      if (location.hash === '#workspace-content') return;
+      setCatalog(window.location.hash === '#courses');
+      window.scrollTo(0, 0);
+    }
+    window.addEventListener('hashchange', route);
+    return () => window.removeEventListener('hashchange', route);
+  }, []);
+  function navigate(toCatalog: boolean) {
+    if (!toCatalog) {
+      setMenuOpen(false);
+      setSelectionMessage('');
+      setPeekId('');
+    }
+    window.location.hash = toCatalog ? 'courses' : 'today';
+  }
   const activeDataset =
     customDatasets.find((dataset) => dataset.id === activeTermId) ??
     createTermTemplateDataset(activeTermId, defaultCourses) ??
@@ -1756,216 +1820,244 @@ export default function CourseExplorer({
     // Restore one complete snapshot in a cancellable startup task. Persistence
     // stays gated by storageReady until every restored field has been applied.
     const restoration = window.setTimeout(() => {
-      const storedDatasets = window.localStorage.getItem(
-        COURSE_DATASETS_STORAGE_KEY,
-      );
-      const storedActiveTerm = window.localStorage.getItem(
-        ACTIVE_TERM_STORAGE_KEY,
-      );
-      const storedSelections = window.localStorage.getItem(
-        SELECTED_BY_TERM_STORAGE_KEY,
-      );
-      const storedDesignations = window.localStorage.getItem(
-        DESIGNATIONS_BY_TERM_STORAGE_KEY,
-      );
-      const legacySelected = window.localStorage.getItem(
-        LEGACY_SELECTED_STORAGE_KEY,
-      );
-      const storedProgramPlans = window.localStorage.getItem(
-        PROGRAM_PLANS_STORAGE_KEY,
-      );
-      const storedHistoricalRecords = window.localStorage.getItem(
-        HISTORICAL_RECORDS_STORAGE_KEY,
-      );
-      const storedEnglishExemption = window.localStorage.getItem(
-        ENGLISH_EXEMPTION_STORAGE_KEY,
-      );
+      try {
+        const storedDatasets = window.localStorage.getItem(
+          COURSE_DATASETS_STORAGE_KEY,
+        );
+        const storedActiveTerm = window.localStorage.getItem(
+          ACTIVE_TERM_STORAGE_KEY,
+        );
+        const storedSelections = window.localStorage.getItem(
+          SELECTED_BY_TERM_STORAGE_KEY,
+        );
+        const storedDesignations = window.localStorage.getItem(
+          DESIGNATIONS_BY_TERM_STORAGE_KEY,
+        );
+        const legacySelected = window.localStorage.getItem(
+          LEGACY_SELECTED_STORAGE_KEY,
+        );
+        const storedProgramPlans = window.localStorage.getItem(
+          PROGRAM_PLANS_STORAGE_KEY,
+        );
+        const storedHistoricalRecords = window.localStorage.getItem(
+          HISTORICAL_RECORDS_STORAGE_KEY,
+        );
+        const storedEnglishExemption = window.localStorage.getItem(
+          ENGLISH_EXEMPTION_STORAGE_KEY,
+        );
 
-      let parsedDatasets: CourseDataset[] = [];
-      if (storedDatasets) {
-        try {
-          const parsed = JSON.parse(storedDatasets);
-          if (
-            Array.isArray(parsed) &&
-            parsed.every(
-              (dataset) =>
-                dataset &&
-                typeof dataset.id === 'string' &&
-                typeof dataset.label === 'string' &&
-                Array.isArray(dataset.courses) &&
-                dataset.courses.every(isCourse) &&
-                (dataset.audience === undefined ||
-                  typeof dataset.audience === 'string'),
-            )
-          ) {
-            parsedDatasets = parsed;
+        let parsedDatasets: CourseDataset[] = [];
+        if (storedDatasets) {
+          try {
+            const parsed = JSON.parse(storedDatasets);
+            if (
+              Array.isArray(parsed) &&
+              parsed.every(
+                (dataset) =>
+                  dataset &&
+                  typeof dataset.id === 'string' &&
+                  typeof dataset.label === 'string' &&
+                  Array.isArray(dataset.courses) &&
+                  dataset.courses.every(isCourse) &&
+                  (dataset.audience === undefined ||
+                    typeof dataset.audience === 'string'),
+              )
+            ) {
+              parsedDatasets = parsed;
+            }
+          } catch {
+            window.localStorage.removeItem(COURSE_DATASETS_STORAGE_KEY);
           }
-        } catch {
-          window.localStorage.removeItem(COURSE_DATASETS_STORAGE_KEY);
         }
-      }
 
-      let parsedSelections: Record<string, string[]> = {};
-      if (storedSelections) {
-        try {
-          const parsed = JSON.parse(storedSelections);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            parsedSelections = Object.fromEntries(
-              Object.entries(parsed).filter(
-                ([, ids]) =>
-                  Array.isArray(ids) &&
-                  ids.every((id) => typeof id === 'string'),
-              ),
-            ) as Record<string, string[]>;
+        let parsedSelections: Record<string, string[]> = {};
+        if (storedSelections) {
+          try {
+            const parsed = JSON.parse(storedSelections);
+            if (
+              parsed &&
+              typeof parsed === 'object' &&
+              !Array.isArray(parsed)
+            ) {
+              parsedSelections = Object.fromEntries(
+                Object.entries(parsed).filter(
+                  ([, ids]) =>
+                    Array.isArray(ids) &&
+                    ids.every((id) => typeof id === 'string'),
+                ),
+              ) as Record<string, string[]>;
+            }
+          } catch {
+            window.localStorage.removeItem(SELECTED_BY_TERM_STORAGE_KEY);
           }
-        } catch {
-          window.localStorage.removeItem(SELECTED_BY_TERM_STORAGE_KEY);
         }
-      }
 
-      let parsedDesignations: Record<
-        string,
-        Record<string, CourseDesignation>
-      > = {};
-      if (storedDesignations) {
-        try {
-          const parsed = JSON.parse(storedDesignations);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            parsedDesignations = Object.fromEntries(
-              Object.entries(parsed)
-                .filter(
-                  ([, values]) =>
-                    values &&
-                    typeof values === 'object' &&
-                    !Array.isArray(values),
-                )
-                .map(([termId, values]) => [
-                  termId,
-                  Object.fromEntries(
-                    Object.entries(values as Record<string, unknown>).filter(
-                      ([, value]) =>
-                        value === 'degree' ||
-                        value === 'non-degree' ||
-                        value === 'unset',
+        let parsedDesignations: Record<
+          string,
+          Record<string, CourseDesignation>
+        > = {};
+        if (storedDesignations) {
+          try {
+            const parsed = JSON.parse(storedDesignations);
+            if (
+              parsed &&
+              typeof parsed === 'object' &&
+              !Array.isArray(parsed)
+            ) {
+              parsedDesignations = Object.fromEntries(
+                Object.entries(parsed)
+                  .filter(
+                    ([, values]) =>
+                      values &&
+                      typeof values === 'object' &&
+                      !Array.isArray(values),
+                  )
+                  .map(([termId, values]) => [
+                    termId,
+                    Object.fromEntries(
+                      Object.entries(values as Record<string, unknown>).filter(
+                        ([, value]) =>
+                          value === 'degree' ||
+                          value === 'non-degree' ||
+                          value === 'unset',
+                      ),
                     ),
-                  ),
-                ]),
-            ) as Record<string, Record<string, CourseDesignation>>;
+                  ]),
+              ) as Record<string, Record<string, CourseDesignation>>;
+            }
+          } catch {
+            window.localStorage.removeItem(DESIGNATIONS_BY_TERM_STORAGE_KEY);
           }
-        } catch {
-          window.localStorage.removeItem(DESIGNATIONS_BY_TERM_STORAGE_KEY);
         }
-      }
 
-      let parsedProgramPlans: ProgramPlan[] = [];
-      if (storedProgramPlans) {
-        try {
-          const parsed = JSON.parse(storedProgramPlans);
-          if (
-            Array.isArray(parsed) &&
-            parsed.every(isProgramPlan) &&
-            new Set(parsed.map((plan) => plan.id)).size === parsed.length
-          ) {
-            parsedProgramPlans = parsed;
+        let parsedProgramPlans: ProgramPlan[] = [];
+        if (storedProgramPlans) {
+          try {
+            const parsed = JSON.parse(storedProgramPlans);
+            if (
+              Array.isArray(parsed) &&
+              parsed.every(isProgramPlan) &&
+              new Set(parsed.map((plan) => plan.id)).size === parsed.length
+            ) {
+              parsedProgramPlans = parsed;
+            }
+          } catch {
+            window.localStorage.removeItem(PROGRAM_PLANS_STORAGE_KEY);
           }
-        } catch {
-          window.localStorage.removeItem(PROGRAM_PLANS_STORAGE_KEY);
         }
-      }
 
-      let parsedHistoricalRecords: HistoricalRecord[] = [];
-      if (storedHistoricalRecords) {
-        try {
-          const parsed = JSON.parse(storedHistoricalRecords);
-          if (
-            Array.isArray(parsed) &&
-            parsed.every(
-              (record) =>
-                record &&
-                typeof record.id === 'string' &&
-                typeof record.term === 'string' &&
-                typeof record.courseName === 'string' &&
-                typeof record.courseCode === 'string' &&
-                typeof record.credits === 'number' &&
-                Number.isFinite(record.credits) &&
-                record.credits >= 0 &&
-                typeof record.category === 'string' &&
-                validHistoryExtensions(record) &&
-                ['degree', 'non-degree', 'unknown'].includes(
-                  record.designation,
-                ) &&
-                ['regular', 'innovation', 'hias', 'unknown'].includes(
-                  record.module,
-                ) &&
-                (record.hours === undefined ||
-                  (typeof record.hours === 'number' &&
-                    Number.isFinite(record.hours) &&
-                    record.hours >= 0)) &&
-                (record.attendanceCount === undefined ||
-                  (typeof record.attendanceCount === 'number' &&
-                    Number.isFinite(record.attendanceCount) &&
-                    record.attendanceCount >= 0)) &&
-                (record.courseCount === null ||
-                  typeof record.courseCount === 'number'),
-            )
-          ) {
-            parsedHistoricalRecords = parsed;
+        let parsedHistoricalRecords: HistoricalRecord[] = [];
+        if (storedHistoricalRecords) {
+          try {
+            const parsed = JSON.parse(storedHistoricalRecords);
+            if (
+              Array.isArray(parsed) &&
+              parsed.every(
+                (record) =>
+                  record &&
+                  typeof record.id === 'string' &&
+                  typeof record.term === 'string' &&
+                  typeof record.courseName === 'string' &&
+                  typeof record.courseCode === 'string' &&
+                  typeof record.credits === 'number' &&
+                  Number.isFinite(record.credits) &&
+                  record.credits >= 0 &&
+                  typeof record.category === 'string' &&
+                  validHistoryExtensions(record) &&
+                  ['degree', 'non-degree', 'unknown'].includes(
+                    record.designation,
+                  ) &&
+                  ['regular', 'innovation', 'hias', 'unknown'].includes(
+                    record.module,
+                  ) &&
+                  (record.hours === undefined ||
+                    (typeof record.hours === 'number' &&
+                      Number.isFinite(record.hours) &&
+                      record.hours >= 0)) &&
+                  (record.attendanceCount === undefined ||
+                    (typeof record.attendanceCount === 'number' &&
+                      Number.isFinite(record.attendanceCount) &&
+                      record.attendanceCount >= 0)) &&
+                  (record.courseCount === null ||
+                    typeof record.courseCount === 'number'),
+              )
+            ) {
+              parsedHistoricalRecords = parsed;
+            }
+          } catch {
+            window.localStorage.removeItem(HISTORICAL_RECORDS_STORAGE_KEY);
           }
-        } catch {
-          window.localStorage.removeItem(HISTORICAL_RECORDS_STORAGE_KEY);
         }
-      }
-      const parsedExemption: ExemptionStatus =
-        storedEnglishExemption === 'planned' ||
-        storedEnglishExemption === 'approved'
-          ? storedEnglishExemption
-          : 'normal';
-      if (!Object.keys(parsedSelections).length && legacySelected) {
-        try {
-          const legacyIds = JSON.parse(legacySelected);
-          if (
-            Array.isArray(legacyIds) &&
-            legacyIds.every((id) => typeof id === 'string')
-          ) {
-            parsedSelections[DEFAULT_TERM_ID] = legacyIds;
+        const parsedExemption: ExemptionStatus =
+          storedEnglishExemption === 'planned' ||
+          storedEnglishExemption === 'approved'
+            ? storedEnglishExemption
+            : 'normal';
+        if (!Object.keys(parsedSelections).length && legacySelected) {
+          try {
+            const legacyIds = JSON.parse(legacySelected);
+            if (
+              Array.isArray(legacyIds) &&
+              legacyIds.every((id) => typeof id === 'string')
+            ) {
+              parsedSelections[DEFAULT_TERM_ID] = legacyIds;
+            }
+          } catch {
+            window.localStorage.removeItem(LEGACY_SELECTED_STORAGE_KEY);
           }
-        } catch {
-          window.localStorage.removeItem(LEGACY_SELECTED_STORAGE_KEY);
         }
-      }
 
-      const nextActiveTerm =
-        storedActiveTerm &&
-        (TERM_TEMPLATE_IDS.has(storedActiveTerm) ||
-          parsedDatasets.some((dataset) => dataset.id === storedActiveTerm))
-          ? storedActiveTerm
-          : DEFAULT_TERM_ID;
-      const storedProgram = window.localStorage.getItem(
-        ACTIVE_PROGRAM_STORAGE_KEY,
-      );
-      if (
-        [...PROGRAM_PLANS, ...parsedProgramPlans].some(
-          (plan) => plan.id === storedProgram,
-        )
-      ) {
-        setProgramPlanId(storedProgram!);
+        const nextActiveTerm =
+          storedActiveTerm &&
+          (TERM_TEMPLATE_IDS.has(storedActiveTerm) ||
+            parsedDatasets.some((dataset) => dataset.id === storedActiveTerm))
+            ? storedActiveTerm
+            : DEFAULT_TERM_ID;
+        const storedProgram = window.localStorage.getItem(
+          ACTIVE_PROGRAM_STORAGE_KEY,
+        );
+        if (
+          [...PROGRAM_PLANS, ...parsedProgramPlans].some(
+            (plan) => plan.id === storedProgram,
+          )
+        ) {
+          setProgramPlanId(storedProgram!);
+        }
+        setCustomDatasets(parsedDatasets);
+        setCustomProgramPlans(parsedProgramPlans);
+        setActiveTermId(nextActiveTerm ?? DEFAULT_TERM_ID);
+        if (nextActiveTerm && nextActiveTerm !== DEFAULT_TERM_ID) setWeek(1);
+        const saved = parseChoices(
+          window.localStorage.getItem(PLAN_STORAGE_KEY),
+        );
+        setPlanBook(saved?.book ?? {});
+        setSelectedByTerm(saved?.selections ?? parsedSelections);
+        setDesignationsByTerm(saved?.marks ?? parsedDesignations);
+        setHistoricalRecords(parsedHistoricalRecords);
+        setEnglishExemptionStatus(parsedExemption);
+        setCatalog(location.hash === '#courses');
+        try {
+          const raw = window.localStorage.getItem(DAILY_KEY);
+          if (raw) {
+            const parsed: unknown = JSON.parse(raw);
+            if (validDaily(parsed)) setDaily(parsed);
+            else setDailyError(true);
+          }
+        } catch {
+          setDailyError(true);
+        }
+        setStorageReady(true);
+        setStorageStatus('saved');
+        const needsInitialSetup =
+          window.localStorage.getItem(INITIAL_SETTINGS_STORAGE_KEY) !== '1';
+        setIsInitialSetup(needsInitialSetup);
+      } catch {
+        storageReadFailed.current = true;
+        setDailyError(true);
+        setStorageStatus('error');
+        setCatalog(location.hash === '#courses');
+        setStorageReady(true);
       }
-      setCustomDatasets(parsedDatasets);
-      setCustomProgramPlans(parsedProgramPlans);
-      setActiveTermId(nextActiveTerm ?? DEFAULT_TERM_ID);
-      if (nextActiveTerm && nextActiveTerm !== DEFAULT_TERM_ID) setWeek(1);
-      const saved = parseChoices(window.localStorage.getItem(PLAN_STORAGE_KEY));
-      setPlanBook(saved?.book ?? {});
-      setSelectedByTerm(saved?.selections ?? parsedSelections);
-      setDesignationsByTerm(saved?.marks ?? parsedDesignations);
-      setHistoricalRecords(parsedHistoricalRecords);
-      setEnglishExemptionStatus(parsedExemption);
-      setStorageReady(true);
-      setStorageStatus('saved');
-      const needsInitialSetup =
-        window.localStorage.getItem(INITIAL_SETTINGS_STORAGE_KEY) !== '1';
-      setIsInitialSetup(needsInitialSetup);
-      // First visit keeps the catalog visible and prompts in the program selector.
     }, 0);
     return () => window.clearTimeout(restoration);
   }, []);
@@ -2024,6 +2116,16 @@ export default function CourseExplorer({
     const handleStorage = (event: StorageEvent) => {
       if (!event.key || event.storageArea !== window.localStorage) return;
       try {
+        if (event.key === DAILY_KEY) {
+          const parsed: unknown = JSON.parse(
+            window.localStorage.getItem(DAILY_KEY) ?? 'null',
+          );
+          if (validDaily(parsed)) {
+            setDaily(parsed);
+            setDailyError(false);
+          }
+          return;
+        }
         if (event.key === ACTIVE_TERM_STORAGE_KEY && event.newValue) {
           const valid =
             TERM_TEMPLATE_IDS.has(event.newValue) ||
@@ -3427,6 +3529,7 @@ export default function CourseExplorer({
 
   function exportBackup() {
     const payload: BackupPayload = {
+      daily,
       version: BACKUP_VERSION,
       planBook,
       app: 'HIAS-CSA',
@@ -3442,7 +3545,7 @@ export default function CourseExplorer({
     };
     downloadJson(`HIAS-CSA-备份-v${BACKUP_VERSION}.json`, payload);
     setDataManagementMessage(
-      '备份已导出，包含各学期全部选课方案、属性、培养方案、历史记录和免修状态。',
+      '备份已导出，包含各学期全部选课方案、属性、培养方案、历史记录、免修状态和工作台数据。',
     );
     setDataManagementError('');
   }
@@ -3527,6 +3630,8 @@ export default function CourseExplorer({
       !validBook(value.planBook)
     )
       throw new Error('备份中的多套选课方案不完整或重名。');
+    if (value.daily !== undefined && !validDaily(value.daily))
+      throw new Error('工作台日程、待办或校历格式有误。');
     return value as BackupPayload;
   }
 
@@ -3563,6 +3668,9 @@ export default function CourseExplorer({
       setRestorePreview({
         payload,
         summary: [
+          payload.daily
+            ? `备份含 ${payload.daily.items.length} 条日程和待办，将覆盖本机工作台数据。`
+            : '旧版备份不包含工作台数据，保留本机日程与待办。',
           `将覆盖本机全部选课方案，备份含 ${archived.length} 套非当前方案。请先导出本机备份。`,
           `将新增 ${added} 个课程数据集，替换 ${replaced} 个同名数据集。`,
           `将恢复 ${importedSelected.length} 条按学期保存的选课记录。`,
@@ -3584,6 +3692,10 @@ export default function CourseExplorer({
     setUndoSelection(null);
     setSelectionMessage('');
     const { payload } = restorePreview;
+    if (payload.daily && !saveDaily(payload.daily)) {
+      setDataManagementError('工作台数据保存失败，已停止恢复。');
+      return;
+    }
     setCustomDatasets(payload.customDatasets);
     setActiveTermId(
       TERM_TEMPLATE_IDS.has(payload.activeTermId) ||
@@ -4453,10 +4565,6 @@ export default function CourseExplorer({
     }
     if (gapStart !== 0) todayGaps.push({ start: gapStart, end: 13 });
   }
-  const nowClockText = `${String(nowTick.getHours()).padStart(2, '0')}:${String(
-    nowTick.getMinutes(),
-  ).padStart(2, '0')}`;
-
   const timetableContent = (
     <WeekBoard
       current={inTerm ? currentWeek : null}
@@ -4479,6 +4587,48 @@ export default function CourseExplorer({
     />
   );
 
+  const brand = (
+    <svg viewBox="0 0 44 42" width="44" height="42">
+      <circle cx="29" cy="9" r="6" fill="#d59b58" />
+      <path
+        d="M1 15Q11 15 22 27Q33 15 43 15L42 29Q32 28 22 39Q12 28 2 29Z"
+        fill="#146251"
+      />
+      <path
+        d="M3 22Q13 22 22 33Q31 22 41 22M22 28V39"
+        stroke="#fbfaf6"
+        strokeWidth="1.6"
+        fill="none"
+      />
+      <path d="M5 13 13 3 23 19 18 16 13 10 10 14Z" fill="#1a5d50" />
+    </svg>
+  );
+  if (!storageReady) return <main aria-busy="true">正在读取本机课表…</main>;
+  if (!catalog)
+    return (
+      <Daily
+        key={activeTermId}
+        now={nowTick}
+        periods={PERIOD_STARTS}
+        duration={LESSON_MINUTES}
+        term={activeTermId}
+        termLabel={activeTermDisplayLabel}
+        start={isDefaultTerm ? termStartDate : ''}
+        all={initialCourses}
+        selected={selectedCourses}
+        plan={shelf.name}
+        data={daily}
+        save={saveDaily}
+        dark={darkMode}
+        theme={() => {
+          setFollowSystem(false);
+          setDarkMode(!darkMode);
+        }}
+        catalog={() => navigate(true)}
+        brand={brand}
+        error={dailyError}
+      />
+    );
   return (
     <main
       className="course-app workspace-redesigned campus lake-ui"
@@ -4548,25 +4698,12 @@ export default function CourseExplorer({
                 ‹ 返回目录
               </button>
             ) : (
-              <button className="hs-brand" onClick={showCatalog}>
-                <svg viewBox="0 0 44 42" width="44" height="42">
-                  <circle cx="29" cy="9" r="6" fill="#d59b58" />
-                  <path
-                    d="M1 15Q11 15 22 27Q33 15 43 15L42 29Q32 28 22 39Q12 28 2 29Z"
-                    fill="#146251"
-                  />
-                  <path
-                    d="M3 22Q13 22 22 33Q31 22 41 22M22 28V39"
-                    stroke="#fbfaf6"
-                    strokeWidth="1.6"
-                    fill="none"
-                  />
-                  <path
-                    d="M5 13 13 3 23 19 18 16 13 10 10 14Z"
-                    fill="#1a5d50"
-                  />
-                </svg>{' '}
-                HIAS <b>选课助手</b>
+              <button
+                className="hs-brand"
+                aria-label="返回今日工作台"
+                onClick={() => navigate(false)}
+              >
+                {brand} HIAS <b>今日</b>
               </button>
             )}
             {view === 'courses' && (
@@ -6258,7 +6395,7 @@ export default function CourseExplorer({
                           <h3>备份与恢复</h3>
                           <p>
                             备份版本 v{BACKUP_VERSION}{' '}
-                            包含学期课程、选课、属性、培养方案、历史记录和免修状态。
+                            包含学期课程、选课、属性、培养方案、历史记录、免修状态、个人日程、待办和固定课表。
                           </p>
                         </div>
                       </div>
