@@ -1,4 +1,13 @@
 'use client';
+import {coverage,gaps,targets,targetKeys,unit,windowRank,type WindowRow} from './course-window'
+import {WindowResults} from './window-results'
+import {
+  withStorageLock,
+  writeBatch,
+  recoverWrite,
+  hasPendingWrite,
+  type Write,
+} from './local-write';
 
 import {
   isAttendanceRecord,
@@ -34,6 +43,7 @@ import {
   sectionNumber,
   courseTitle,
 } from './section-groups';
+import { Finder,Loading,Requirements,type Destination } from './journey'
 import { Daily } from './daily';
 import {
   campusTime,
@@ -192,6 +202,7 @@ import {
 } from '@/app/recommendation-engine';
 import springCoursesData from './courses-spring.json';
 import {
+  isCatalogEntry,
   createCatalogNavigation,
   catalogNavigationReducer,
   matchesPlanScope,
@@ -290,6 +301,32 @@ const ACTIVE_PROGRAM_STORAGE_KEY = 'hias-active-program-v1';
 const INITIAL_SETTINGS_STORAGE_KEY = 'hias-initial-settings-completed-v1';
 const LEGACY_SELECTED_STORAGE_KEY = 'ucas-hangzhou-selected';
 const BACKUP_VERSION = 5;
+const restoreKeys = [
+  DAILY_KEY,
+  PLAN_STORAGE_KEY,
+  SELECTED_BY_TERM_STORAGE_KEY,
+  DESIGNATIONS_BY_TERM_STORAGE_KEY,
+  COURSE_DATASETS_STORAGE_KEY,
+  ACTIVE_TERM_STORAGE_KEY,
+  PROGRAM_PLANS_STORAGE_KEY,
+  ACTIVE_PROGRAM_STORAGE_KEY,
+  HISTORICAL_RECORDS_STORAGE_KEY,
+  ENGLISH_EXEMPTION_STORAGE_KEY,
+];
+function readRestoreValues() {
+  return new Map(restoreKeys.map((key) => [key, localStorage.getItem(key)]));
+}
+function planWrites(
+  book: PlanBook,
+  selections: BackupPayload['selectedByTerm'],
+  marks: BackupPayload['designationsByTerm'],
+): Write[] {
+  return [
+    [PLAN_STORAGE_KEY, JSON.stringify({ book, selections, marks })],
+    [SELECTED_BY_TERM_STORAGE_KEY, JSON.stringify(selections)],
+    [DESIGNATIONS_BY_TERM_STORAGE_KEY, JSON.stringify(marks)],
+  ];
+}
 const EMPTY_SELECTED_IDS: string[] = [];
 const EMPTY_DESIGNATIONS: Record<string, CourseDesignation> = {};
 
@@ -380,6 +417,34 @@ type WebMcpContext = {
     options: { signal: AbortSignal },
   ) => void | Promise<void>;
 };
+
+function validHistoryRecord(record: HistoricalRecord) {
+  return (
+    record &&
+    typeof record.id === 'string' &&
+    typeof record.term === 'string' &&
+    typeof record.courseName === 'string' &&
+    typeof record.courseCode === 'string' &&
+    typeof record.credits === 'number' &&
+    Number.isFinite(record.credits) &&
+    record.credits >= 0 &&
+    typeof record.category === 'string' &&
+    validHistoryExtensions(record) &&
+    ['degree', 'non-degree', 'unknown'].includes(record.designation) &&
+    ['regular', 'innovation', 'hias', 'unknown'].includes(record.module) &&
+    (record.hours === undefined ||
+      (typeof record.hours === 'number' &&
+        Number.isFinite(record.hours) &&
+        record.hours >= 0)) &&
+    (record.attendanceCount === undefined ||
+      (typeof record.attendanceCount === 'number' &&
+        Number.isFinite(record.attendanceCount) &&
+        record.attendanceCount >= 0)) &&
+    (record.courseCount === null || typeof record.courseCount === 'number') &&
+    (record.subject === undefined || typeof record.subject === 'string') &&
+    (record.source === undefined || typeof record.source === 'string')
+  );
+}
 
 type BackupPayload = {
   daily?: DailyData;
@@ -625,6 +690,19 @@ function hasKnownMeetings(course: Course) {
         s.weeks.length > 0,
     )
   );
+}
+
+// Replacing a section removes that course family from the collision check.
+function pendingPeers(course: Course, selected: Course[]) {
+  return selected.filter(
+    (c) =>
+      courseFamilyKey(c) !== courseFamilyKey(course) && !hasKnownMeetings(c),
+  );
+}
+function availability(course: Course, selected: Course[]) {
+  if (!hasKnownMeetings(course)) return '排课待定，暂不能判断冲突';
+  const n = pendingPeers(course, selected).length;
+  return n ? '无已知冲突，仍有 ' + n + ' 门排课待定' : '与当前已知课表无冲突';
 }
 
 function coursesConflict(left: Course, right: Course) {
@@ -1186,12 +1264,13 @@ function CourseComparison({
       (course) => {
         const hits = selected.filter(
           (other) =>
-            !courses.some((c) => c.id === other.id) &&
             courseFamilyKey(other) !== courseFamilyKey(course) &&
             coursesConflict(course, other),
         );
-        return hits.length
-          ? hits.map((c) => (
+        const pending = pendingPeers(course, selected).length;
+        return hits.length ? (
+          <>
+            {hits.map((c) => (
               <p key={c.id}>
                 {c.name} ·{' '}
                 {[
@@ -1200,10 +1279,12 @@ function CourseComparison({
                   ),
                 ].join('、')}
               </p>
-            ))
-          : course.schedules.length
-            ? '无已知冲突'
-            : '排课待定';
+            ))}
+            {pending > 0 && <p>另有 {pending} 门排课待定</p>}
+          </>
+        ) : (
+          availability(course, selected)
+        );
       },
     ],
     [
@@ -1214,19 +1295,24 @@ function CourseComparison({
           .map((other) => {
             const slots = getConflictSlots(course, other);
             const pending = [course, other].some(
-              (item) => isPlannedCourse(item) || !item.schedules.length,
+              (item) => !hasKnownMeetings(item),
             );
-            const detail = slots.length
-              ? [...new Set(slots.map(formatConflictSlot))].join('；')
-              : pending
-                ? '排课待定'
-                : '无冲突';
+            const detail =
+              courseFamilyKey(course) === courseFamilyKey(other)
+                ? '同课限选一个班'
+                : slots.length
+                  ? [...new Set(slots.map(formatConflictSlot))].join('；')
+                  : pending
+                    ? '排课待定'
+                    : '无冲突';
             return (
               <p
                 className={slots.length ? 'comparison-clash' : ''}
                 key={other.id}
               >
-                {other.name} · {detail}
+                {courseFamilyKey(course) === courseFamilyKey(other)
+                  ? detail
+                  : other.name + ' · ' + detail}
               </p>
             );
           }),
@@ -1248,7 +1334,7 @@ function CourseComparison({
         </thead>
         <tbody>
           {rows.map(([label, cell]) => (
-            <tr key={label}>
+            <tr key={label} data-diff={new Set(courses.map(c=>JSON.stringify(label==='上课时段'?c.schedules:label==='学分'?c.credits:label==='教师'?c.teacher:label==='类别'?c.category:label==='学位资格'?getCourseRoleEligibility(c,plan).status:null))).size>1}>
               <th scope="row">{label}</th>
               {courses.map((course) => (
                 <td key={course.id}>{cell(course)}</td>
@@ -1271,6 +1357,8 @@ export default function CourseExplorer({
   const [remoteRevision, setRemoteRevision] = useState(0);
   const [planBook, setPlanBook] = useState<PlanBook>({});
   const [saveFailed, setSaveFailed] = useState(false);
+  const rolledBackPlan = useRef<ReturnType<typeof parseChoices>>(null);
+  const [restoreError, setRestoreError] = useState('');
   const [selectedByTerm, setSelectedByTerm] = useState<
     Record<string, string[]>
   >({});
@@ -1292,9 +1380,10 @@ export default function CourseExplorer({
     exam = '',
     credits = '',
     sort = 'plan',
-    slot,
+    slot, target, fullOnly, eligibleOnly,
     degreeGap,
     onlyNoConflict,
+    additionsOnly = false,
     scope: planScope,
     multiOnly = false,
     visibleCount,
@@ -1393,6 +1482,14 @@ export default function CourseExplorer({
   const [storageStatus, setStorageStatus] = useState<
     'loading' | 'saved' | 'synced' | 'error'
   >('loading');
+  const [reading,setReading]=useState('')
+  const readLock=useRef(false)
+  async function readImport(file:File){
+    if(readLock.current)throw new Error('已有文件正在读取，请稍后重试。')
+    readLock.current=true
+    setReading('正在读取 '+file.name)
+    try{return await file.text()}finally{readLock.current=false;setReading('')}
+  }
   const [dataMessage, setDataMessage] = useState('');
   const [dataError, setDataError] = useState('');
   const [view, setViewState] = useState<
@@ -1508,12 +1605,13 @@ export default function CourseExplorer({
   const [englishExemptionStatus, setEnglishExemptionStatus] =
     useState<ExemptionStatus>('normal');
   const [selectionMessage, setSelectionMessage] = useState('');
-  // 选课操作提示（加入/移除/替换/清空等）3 秒后自动消失
+  const [undoBusy, setUndoBusy] = useState(false);
+  // 选课操作提示（加入/移除/替换/清空等）5 秒后自动消失
   useEffect(() => {
-    if (!selectionMessage) return;
-    const timer = window.setTimeout(() => setSelectionMessage(''), 3000);
+    if (!selectionMessage || undoBusy) return;
+    const timer = window.setTimeout(() => setSelectionMessage(''), 5000);
     return () => window.clearTimeout(timer);
-  }, [selectionMessage]);
+  }, [selectionMessage, undoBusy]);
   // 移动端：切换视图后把当前激活的顶部 Tab 横向滚入可视区
   useEffect(() => {
     const active = document.querySelector<HTMLElement>(
@@ -1569,6 +1667,7 @@ export default function CourseExplorer({
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, [view, workspaceMode, onlySelected]);
+
   const [undoSelection, setUndoSelection] = useState<{
     termId: string;
     ids: string[];
@@ -1582,12 +1681,21 @@ export default function CourseExplorer({
     useState<RecommendationPlan | null>(null);
   const [dataManagementMessage, setDataManagementMessage] = useState('');
   const [dataManagementError, setDataManagementError] = useState('');
+  const importFeedback = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (view !== 'data' || reading || !(dataError || dataManagementError)) return;
+    const frame = requestAnimationFrame(() => {
+      importFeedback.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, reading, dataError, dataManagementError]);
   const [lectureConfirmation, setLectureConfirmation] = useState<{
     key: string;
     revoke: boolean;
   } | null>(null);
   const [restorePreview, setRestorePreview] = useState<{
     payload: BackupPayload;
+    baseline: Map<string, string | null>;
     summary: string[];
   } | null>(null);
   const [historyDraft, setHistoryDraft] = useState({
@@ -1609,28 +1717,69 @@ export default function CourseExplorer({
   const programPlanFileRef = useRef<HTMLInputElement>(null);
   const backupFileRef = useRef<HTMLInputElement>(null);
   const storageReadFailed = useRef(false);
-  const persistStorage = useCallback((entries: Array<[string, string]>) => {
-    if (storageReadFailed.current) return false;
-    try {
-      entries.forEach(([key, value]) =>
-        window.localStorage.setItem(key, value),
-      );
-      // Publish storage completion after the current batch of writes, rather
-      // than causing a synchronous render midway through persistence effects.
-      queueMicrotask(() => setStorageStatus('saved'));
-      return true;
-    } catch {
-      queueMicrotask(() => setStorageStatus('error'));
-      return false;
-    }
-  }, []);
+  // A storage event may still be queued when a second tab submits a form.
+  const observed = useRef(new Map<string, string | null>());
+  const damaged = useRef(new Set<string>());
+  const [protectedData, setProtectedData] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [pendingRecovery, setPendingRecovery] = useState(false);
+  const generation = useRef(0);
+  const persistStorage = useCallback(
+    async (entries: Write[], basedOnPlan?: string) => {
+      const epoch = generation.current;
+      const expected = new Map(observed.current);
+      try {
+        return await withStorageLock(() => {
+          if (storageReadFailed.current || epoch !== generation.current)
+            return false;
+          if (
+            basedOnPlan !== undefined &&
+            localStorage.getItem(PLAN_STORAGE_KEY) !== basedOnPlan
+          )
+            return false;
+          for (const [key, value] of entries) {
+            const raw = localStorage.getItem(key);
+            if (
+              damaged.current.has(key) ||
+              (expected.has(key) &&
+                raw !== value &&
+                (raw !== observed.current.get(key) ||
+                  (basedOnPlan === undefined && raw !== expected.get(key))))
+            ) {
+              queueMicrotask(() => setStorageStatus('error'));
+              queueMicrotask(() => setProtectedData(true));
+              return false;
+            }
+          }
+          const result = writeBatch(entries);
+          if (result === 'pending') {
+            storageReadFailed.current = true;
+            queueMicrotask(() => setPendingRecovery(true));
+          }
+          if (result !== 'saved') {
+            queueMicrotask(() => setStorageStatus('error'));
+            return false;
+          }
+          for (const [key, value] of entries)
+            if (observed.current.has(key)) observed.current.set(key, value);
+          queueMicrotask(() => setStorageStatus('saved'));
+          return true;
+        });
+      } catch {
+        queueMicrotask(() => setStorageStatus('error'));
+        return false;
+      }
+    },
+    [],
+  );
 
   const [catalog, setCatalog] = useState(false);
   const [dailyError, setDailyError] = useState(false);
   const saveDaily = useCallback(
-    (next: DailyData) => {
+    async (next: DailyData) => {
       const ok =
-        validDaily(next) && persistStorage([[DAILY_KEY, JSON.stringify(next)]]);
+        validDaily(next) &&
+        (await persistStorage([[DAILY_KEY, JSON.stringify(next)]]));
       setDailyError(!ok);
       if (ok) setDaily(next);
       return ok;
@@ -1638,13 +1787,17 @@ export default function CourseExplorer({
     [persistStorage],
   );
   useEffect(() => {
-    function route() {
-      if (location.hash === '#workspace-content') return;
-      setCatalog(window.location.hash === '#courses');
-      window.scrollTo(0, 0);
+    function route(event: Event) {
+      setCatalog(isCatalogEntry());
+      if (event.type === 'hashchange' && location.hash !== '#workspace-content')
+        window.scrollTo(0, 0);
     }
     window.addEventListener('hashchange', route);
-    return () => window.removeEventListener('hashchange', route);
+    window.addEventListener('popstate', route);
+    return () => {
+      window.removeEventListener('hashchange', route);
+      window.removeEventListener('popstate', route);
+    };
   }, []);
   function navigate(toCatalog: boolean) {
     if (!toCatalog) {
@@ -1652,7 +1805,7 @@ export default function CourseExplorer({
       setSelectionMessage('');
       setPeekId('');
     }
-    window.location.hash = toCatalog ? 'courses' : 'today';
+    window.location.assign(toCatalog ? "#courses" : "#today");
   }
   const activeDataset =
     customDatasets.find((dataset) => dataset.id === activeTermId) ??
@@ -1677,12 +1830,16 @@ export default function CourseExplorer({
   const audienceLabel =
     activeDataset.audience ||
     (isDefaultTerm ? '2026 级研一新生专用' : '适用对象以课程数据说明为准');
+  const spring = activeDataset.id === '2027-spring';
+  const scheduled = activeDataset.courses.filter(hasKnownMeetings).length;
+  const undated = activeDataset.courses.length - scheduled;
   const heroDescription = isDefaultTerm
     ? '课程数据依据已整理的 2026 年秋季课表与培养方案材料，仅供参考，用于帮助大家模拟选课、查看冲突与规划学分；最终课程安排请以学校正式通知和选课系统为准。'
-    : activeDataset.id === '2027-spring' &&
-        activeDataset.courses.length &&
-        activeDataset.courses.every(isPlannedCourse)
-      ? '当前显示依据 2026—2027 培养方案整理的春季计划课程，不是 2027 春季正式课表；具体课程编码、班次、时间、教室、名额和最终开设情况以春季教务系统为准。'
+    : spring && undated
+      ? (scheduled
+          ? '春季已排课 ' + scheduled + ' 条，待排课 ' + undated + ' 条。'
+          : '春季 ' + undated + ' 条计划课程均待排课。') +
+        '计划课仅供学分规划，时间、班次和实际开设以研究生教务通知为准。'
       : activeDataset.courses.length
         ? `当前使用“${activeDataset.label}”课程数据，仅供参考，用于模拟选课、查看冲突与规划学分；适用年级、培养要求和最终课程安排请以对应学校通知及选课系统为准。`
         : `当前为“${activeDataset.label}”学期模板，尚未载入课程数据；可在“数据管理”中导入本学期课表。培养要求、选课规则和最终课程安排请以对应学校通知及选课系统为准。`;
@@ -1819,8 +1976,22 @@ export default function CourseExplorer({
   useEffect(() => {
     // Restore one complete snapshot in a cancellable startup task. Persistence
     // stays gated by storageReady until every restored field has been applied.
+    let cancelled = false;
     const restoration = window.setTimeout(() => {
-      try {
+      void withStorageLock(() => {
+        if (cancelled) return;
+        try {
+          recoverWrite([...restoreKeys, INITIAL_SETTINGS_STORAGE_KEY]);
+        } catch (error) {
+          // Denied storage remains usable in memory; a pending write must be recovered first.
+          try {
+            if (hasPendingWrite()) setPendingRecovery(true);
+          } catch {
+            /* storage unavailable */
+          }
+          throw error;
+        }
+        observed.current = readRestoreValues();
         const storedDatasets = window.localStorage.getItem(
           COURSE_DATASETS_STORAGE_KEY,
         );
@@ -1847,7 +2018,8 @@ export default function CourseExplorer({
         );
 
         let parsedDatasets: CourseDataset[] = [];
-        if (storedDatasets) {
+        observed.current.set(COURSE_DATASETS_STORAGE_KEY, storedDatasets);
+        if (storedDatasets !== null) {
           try {
             const parsed = JSON.parse(storedDatasets);
             if (
@@ -1864,14 +2036,14 @@ export default function CourseExplorer({
               )
             ) {
               parsedDatasets = parsed;
-            }
+            } else damaged.current.add(COURSE_DATASETS_STORAGE_KEY);
           } catch {
-            window.localStorage.removeItem(COURSE_DATASETS_STORAGE_KEY);
+            damaged.current.add(COURSE_DATASETS_STORAGE_KEY);
           }
         }
 
         let parsedSelections: Record<string, string[]> = {};
-        if (storedSelections) {
+        if (storedSelections !== null) {
           try {
             const parsed = JSON.parse(storedSelections);
             if (
@@ -1888,7 +2060,7 @@ export default function CourseExplorer({
               ) as Record<string, string[]>;
             }
           } catch {
-            window.localStorage.removeItem(SELECTED_BY_TERM_STORAGE_KEY);
+            damaged.current.add(SELECTED_BY_TERM_STORAGE_KEY);
           }
         }
 
@@ -1896,7 +2068,7 @@ export default function CourseExplorer({
           string,
           Record<string, CourseDesignation>
         > = {};
-        if (storedDesignations) {
+        if (storedDesignations !== null) {
           try {
             const parsed = JSON.parse(storedDesignations);
             if (
@@ -1926,12 +2098,28 @@ export default function CourseExplorer({
               ) as Record<string, Record<string, CourseDesignation>>;
             }
           } catch {
-            window.localStorage.removeItem(DESIGNATIONS_BY_TERM_STORAGE_KEY);
+            damaged.current.add(DESIGNATIONS_BY_TERM_STORAGE_KEY);
           }
         }
 
+        // Legacy mirrors may be individually malformed even with a valid shelf.
+        if (
+          storedSelections !== null &&
+          !damaged.current.has(SELECTED_BY_TERM_STORAGE_KEY) &&
+          JSON.stringify(JSON.parse(storedSelections)) !==
+            JSON.stringify(parsedSelections)
+        )
+          damaged.current.add(SELECTED_BY_TERM_STORAGE_KEY);
+        if (
+          storedDesignations !== null &&
+          !damaged.current.has(DESIGNATIONS_BY_TERM_STORAGE_KEY) &&
+          JSON.stringify(JSON.parse(storedDesignations)) !==
+            JSON.stringify(parsedDesignations)
+        )
+          damaged.current.add(DESIGNATIONS_BY_TERM_STORAGE_KEY);
         let parsedProgramPlans: ProgramPlan[] = [];
-        if (storedProgramPlans) {
+        observed.current.set(PROGRAM_PLANS_STORAGE_KEY, storedProgramPlans);
+        if (storedProgramPlans !== null) {
           try {
             const parsed = JSON.parse(storedProgramPlans);
             if (
@@ -1940,52 +2128,25 @@ export default function CourseExplorer({
               new Set(parsed.map((plan) => plan.id)).size === parsed.length
             ) {
               parsedProgramPlans = parsed;
-            }
+            } else damaged.current.add(PROGRAM_PLANS_STORAGE_KEY);
           } catch {
-            window.localStorage.removeItem(PROGRAM_PLANS_STORAGE_KEY);
+            damaged.current.add(PROGRAM_PLANS_STORAGE_KEY);
           }
         }
 
         let parsedHistoricalRecords: HistoricalRecord[] = [];
-        if (storedHistoricalRecords) {
+        observed.current.set(
+          HISTORICAL_RECORDS_STORAGE_KEY,
+          storedHistoricalRecords,
+        );
+        if (storedHistoricalRecords !== null) {
           try {
             const parsed = JSON.parse(storedHistoricalRecords);
-            if (
-              Array.isArray(parsed) &&
-              parsed.every(
-                (record) =>
-                  record &&
-                  typeof record.id === 'string' &&
-                  typeof record.term === 'string' &&
-                  typeof record.courseName === 'string' &&
-                  typeof record.courseCode === 'string' &&
-                  typeof record.credits === 'number' &&
-                  Number.isFinite(record.credits) &&
-                  record.credits >= 0 &&
-                  typeof record.category === 'string' &&
-                  validHistoryExtensions(record) &&
-                  ['degree', 'non-degree', 'unknown'].includes(
-                    record.designation,
-                  ) &&
-                  ['regular', 'innovation', 'hias', 'unknown'].includes(
-                    record.module,
-                  ) &&
-                  (record.hours === undefined ||
-                    (typeof record.hours === 'number' &&
-                      Number.isFinite(record.hours) &&
-                      record.hours >= 0)) &&
-                  (record.attendanceCount === undefined ||
-                    (typeof record.attendanceCount === 'number' &&
-                      Number.isFinite(record.attendanceCount) &&
-                      record.attendanceCount >= 0)) &&
-                  (record.courseCount === null ||
-                    typeof record.courseCount === 'number'),
-              )
-            ) {
+            if (Array.isArray(parsed) && parsed.every(validHistoryRecord)) {
               parsedHistoricalRecords = parsed;
-            }
+            } else damaged.current.add(HISTORICAL_RECORDS_STORAGE_KEY);
           } catch {
-            window.localStorage.removeItem(HISTORICAL_RECORDS_STORAGE_KEY);
+            damaged.current.add(HISTORICAL_RECORDS_STORAGE_KEY);
           }
         }
         const parsedExemption: ExemptionStatus =
@@ -2003,7 +2164,7 @@ export default function CourseExplorer({
               parsedSelections[DEFAULT_TERM_ID] = legacyIds;
             }
           } catch {
-            window.localStorage.removeItem(LEGACY_SELECTED_STORAGE_KEY);
+            // Preserve unreadable legacy data for manual recovery.
           }
         }
 
@@ -2027,44 +2188,51 @@ export default function CourseExplorer({
         setCustomProgramPlans(parsedProgramPlans);
         setActiveTermId(nextActiveTerm ?? DEFAULT_TERM_ID);
         if (nextActiveTerm && nextActiveTerm !== DEFAULT_TERM_ID) setWeek(1);
-        const saved = parseChoices(
-          window.localStorage.getItem(PLAN_STORAGE_KEY),
-        );
+        const rawBook = localStorage.getItem(PLAN_STORAGE_KEY);
+        observed.current.set(PLAN_STORAGE_KEY, rawBook);
+        const saved = parseChoices(rawBook);
+        if (rawBook !== null && !saved) damaged.current.add(PLAN_STORAGE_KEY);
         setPlanBook(saved?.book ?? {});
         setSelectedByTerm(saved?.selections ?? parsedSelections);
         setDesignationsByTerm(saved?.marks ?? parsedDesignations);
         setHistoricalRecords(parsedHistoricalRecords);
         setEnglishExemptionStatus(parsedExemption);
-        setCatalog(location.hash === '#courses');
+        setCatalog(isCatalogEntry());
         try {
           const raw = window.localStorage.getItem(DAILY_KEY);
-          if (raw) {
+          observed.current.set(DAILY_KEY, raw);
+          if (raw !== null) {
             const parsed: unknown = JSON.parse(raw);
             if (validDaily(parsed)) setDaily(parsed);
-            else setDailyError(true);
+            else damaged.current.add(DAILY_KEY);
           }
         } catch {
-          setDailyError(true);
+          damaged.current.add(DAILY_KEY);
         }
+        setProtectedData(damaged.current.size > 0);
         setStorageReady(true);
         setStorageStatus('saved');
         const needsInitialSetup =
           window.localStorage.getItem(INITIAL_SETTINGS_STORAGE_KEY) !== '1';
         setIsInitialSetup(needsInitialSetup);
-      } catch {
+      }).catch(() => {
+        if (cancelled) return;
         storageReadFailed.current = true;
         setDailyError(true);
         setStorageStatus('error');
-        setCatalog(location.hash === '#courses');
+        setCatalog(isCatalogEntry());
         setStorageReady(true);
-      }
+      });
     }, 0);
-    return () => window.clearTimeout(restoration);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(restoration);
+    };
   }, []);
 
   useEffect(() => {
     if (!storageReady) return;
-    persistStorage([
+    void persistStorage([
       [COURSE_DATASETS_STORAGE_KEY, JSON.stringify(customDatasets)],
       [ACTIVE_TERM_STORAGE_KEY, activeTermId],
     ]);
@@ -2072,21 +2240,41 @@ export default function CourseExplorer({
 
   useEffect(() => {
     if (!storageReady) return;
-    // Keep the active course IDs and the shelf in one atomic snapshot.
-    // The original entries remain mirrors for existing offline versions.
-    const saved = persistStorage([
-      [
-        PLAN_STORAGE_KEY,
-        JSON.stringify({
-          book: planBook,
-          selections: selectedByTerm,
-          marks: designationsByTerm,
-        }),
-      ],
-      [SELECTED_BY_TERM_STORAGE_KEY, JSON.stringify(selectedByTerm)],
-      [DESIGNATIONS_BY_TERM_STORAGE_KEY, JSON.stringify(designationsByTerm)],
-    ]);
-    queueMicrotask(() => setSaveFailed(!saved));
+    // Repainting the last committed plan must not retry the failed write
+    // or clear the failure notice.
+    const reverted = rolledBackPlan.current;
+    rolledBackPlan.current = null;
+    if (
+      reverted &&
+      reverted.book === planBook &&
+      reverted.selections === selectedByTerm &&
+      reverted.marks === designationsByTerm
+    )
+      return;
+    let active = true;
+    void persistStorage(
+      planWrites(planBook, selectedByTerm, designationsByTerm),
+    ).then((saved) => {
+      if (!active) return;
+      setSaveFailed(!saved);
+      if (!saved) {
+        setSelectionMessage('');
+        setUndoSelection(null);
+        if (storageReadFailed.current) return;
+        const previous = parseChoices(
+          observed.current.get(PLAN_STORAGE_KEY) ?? null,
+        );
+        if (previous) {
+          rolledBackPlan.current = previous;
+          setPlanBook(previous.book);
+          setSelectedByTerm(previous.selections);
+          setDesignationsByTerm(previous.marks);
+        }
+      }
+    });
+    return () => {
+      active = false;
+    };
   }, [
     persistStorage,
     planBook,
@@ -2097,14 +2285,14 @@ export default function CourseExplorer({
 
   useEffect(() => {
     if (!storageReady) return;
-    persistStorage([
+    void persistStorage([
       [PROGRAM_PLANS_STORAGE_KEY, JSON.stringify(customProgramPlans)],
     ]);
   }, [customProgramPlans, persistStorage, storageReady]);
 
   useEffect(() => {
     if (!storageReady) return;
-    persistStorage([
+    void persistStorage([
       [HISTORICAL_RECORDS_STORAGE_KEY, JSON.stringify(historicalRecords)],
       [ENGLISH_EXEMPTION_STORAGE_KEY, englishExemptionStatus],
     ]);
@@ -2114,16 +2302,70 @@ export default function CourseExplorer({
   useEffect(() => {
     if (!storageReady) return;
     const handleStorage = (event: StorageEvent) => {
-      if (!event.key || event.storageArea !== window.localStorage) return;
+      if (event.storageArea !== window.localStorage) return;
       try {
+        if (!event.key) {
+          setRestorePreview(null);
+          setProtectedData(true);
+          // An external site reset invalidates every in-memory snapshot.
+          // Don't repopulate the cleared origin through persistence effects.
+          storageReadFailed.current = true;
+          setDaily(emptyDaily);
+          setPlanBook({});
+          setSelectedByTerm({});
+          setDesignationsByTerm({});
+          setCustomDatasets([]);
+          setCustomProgramPlans([]);
+          setHistoricalRecords([]);
+          setEnglishExemptionStatus('normal');
+          setActiveTermId(DEFAULT_TERM_ID);
+          setDraftMode(null);
+          setTrialId('');
+          setSheetTrial(false);
+          setUndoSelection(null);
+          setClearDialogOpen(false);
+          return;
+        }
+        if (
+          hasPendingWrite() ||
+          localStorage.getItem(event.key) !== event.newValue
+        )
+          return;
+        if (
+          observed.current.has(event.key) &&
+          observed.current.get(event.key) === event.newValue
+        )
+          return;
+        if (
+          event.key === SELECTED_BY_TERM_STORAGE_KEY ||
+          event.key === DESIGNATIONS_BY_TERM_STORAGE_KEY
+        ) {
+          observed.current.set(event.key, event.newValue);
+          setRestorePreview(null);
+          return;
+        }
+        if (
+          [
+            DAILY_KEY,
+            PLAN_STORAGE_KEY,
+            ACTIVE_TERM_STORAGE_KEY,
+            PROGRAM_PLANS_STORAGE_KEY,
+            ACTIVE_PROGRAM_STORAGE_KEY,
+            HISTORICAL_RECORDS_STORAGE_KEY,
+            ENGLISH_EXEMPTION_STORAGE_KEY,
+            COURSE_DATASETS_STORAGE_KEY,
+          ].includes(event.key)
+        )
+          setRestorePreview(null);
         if (event.key === DAILY_KEY) {
-          const parsed: unknown = JSON.parse(
-            window.localStorage.getItem(DAILY_KEY) ?? 'null',
-          );
+          const parsed: unknown =
+            event.newValue === null ? emptyDaily : JSON.parse(event.newValue);
           if (validDaily(parsed)) {
+            observed.current.set(DAILY_KEY, event.newValue);
+            damaged.current.delete(DAILY_KEY);
             setDaily(parsed);
             setDailyError(false);
-          }
+          } else setProtectedData(true);
           return;
         }
         if (event.key === ACTIVE_TERM_STORAGE_KEY && event.newValue) {
@@ -2131,6 +2373,7 @@ export default function CourseExplorer({
             TERM_TEMPLATE_IDS.has(event.newValue) ||
             customDatasets.some((dataset) => dataset.id === event.newValue);
           if (valid) {
+            observed.current.set(event.key, event.newValue);
             setSheetTrial(false);
             setDraftMode(null);
             setActiveTermId(event.newValue);
@@ -2142,31 +2385,41 @@ export default function CourseExplorer({
             );
           }
         } else if (event.key === PLAN_STORAGE_KEY && event.newValue) {
-          if (window.localStorage.getItem(PLAN_STORAGE_KEY) !== event.newValue)
-            return;
           const saved = parseChoices(event.newValue);
-          if (saved) {
-            setSheetTrial(false);
-            setDraftMode(null);
-            setRemoteRevision((n) => n + 1);
-            setPlanBook(saved.book);
-            setSelectedByTerm(saved.selections);
-            setDesignationsByTerm(saved.marks);
-            setUndoSelection(null);
-            setTrialId('');
-            setClearDialogOpen(false);
-            setPendingRecommendation(null);
-            setSelectionMessage('');
+          if (!saved) {
+            setProtectedData(true);
+            return;
           }
+          observed.current.set(PLAN_STORAGE_KEY, event.newValue);
+          for (const key of [
+            SELECTED_BY_TERM_STORAGE_KEY,
+            DESIGNATIONS_BY_TERM_STORAGE_KEY,
+          ])
+            observed.current.set(key, localStorage.getItem(key));
+          damaged.current.delete(PLAN_STORAGE_KEY);
+          setSheetTrial(false);
+          setDraftMode(null);
+          setRemoteRevision((n) => n + 1);
+          setPlanBook(saved.book);
+          setSelectedByTerm(saved.selections);
+          setDesignationsByTerm(saved.marks);
+          setUndoSelection(null);
+          setTrialId('');
+          setClearDialogOpen(false);
+          setPendingRecommendation(null);
+          setSelectionMessage('');
         } else if (event.key === PROGRAM_PLANS_STORAGE_KEY && event.newValue) {
           const parsed = JSON.parse(event.newValue);
           if (Array.isArray(parsed) && parsed.every(isProgramPlan)) {
+            observed.current.set(PROGRAM_PLANS_STORAGE_KEY, event.newValue);
+            damaged.current.delete(PROGRAM_PLANS_STORAGE_KEY);
             setCustomProgramPlans(parsed);
           }
         } else if (event.key === ACTIVE_PROGRAM_STORAGE_KEY && event.newValue) {
           if (
             availableProgramPlans.some((plan) => plan.id === event.newValue)
           ) {
+            observed.current.set(event.key, event.newValue);
             setProgramPlanId(event.newValue);
           }
         } else if (
@@ -2174,7 +2427,13 @@ export default function CourseExplorer({
           event.newValue
         ) {
           const parsed = JSON.parse(event.newValue);
-          if (Array.isArray(parsed)) setHistoricalRecords(parsed);
+          if (!Array.isArray(parsed) || !parsed.every(validHistoryRecord)) {
+            setProtectedData(true);
+            return;
+          }
+          observed.current.set(HISTORICAL_RECORDS_STORAGE_KEY, event.newValue);
+          damaged.current.delete(HISTORICAL_RECORDS_STORAGE_KEY);
+          setHistoricalRecords(parsed);
         } else if (
           event.key === ENGLISH_EXEMPTION_STORAGE_KEY &&
           event.newValue
@@ -2184,6 +2443,7 @@ export default function CourseExplorer({
             event.newValue === 'planned' ||
             event.newValue === 'approved'
           ) {
+            observed.current.set(event.key, event.newValue);
             setEnglishExemptionStatus(event.newValue);
           }
         } else if (
@@ -2202,6 +2462,8 @@ export default function CourseExplorer({
                 dataset.courses.every(isCourse),
             )
           ) {
+            observed.current.set(COURSE_DATASETS_STORAGE_KEY, event.newValue);
+            damaged.current.delete(COURSE_DATASETS_STORAGE_KEY);
             setCustomDatasets(parsed);
           }
         } else {
@@ -2210,11 +2472,18 @@ export default function CourseExplorer({
         setStorageStatus('synced');
         setSelectionMessage('已从其他标签页同步最新数据。');
       } catch {
+        setProtectedData(true);
         setStorageStatus('error');
       }
     };
-    window.addEventListener('storage', handleStorage);
-    return () => window.removeEventListener('storage', handleStorage);
+    function sync(event: StorageEvent) {
+      if (event.key && !restoreKeys.includes(event.key)) return;
+      void withStorageLock(() => handleStorage(event)).catch(() =>
+        setStorageStatus('error'),
+      );
+    }
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
   }, [availableProgramPlans, customDatasets, storageReady]);
 
   const setSelectedIdsForActive = useCallback(
@@ -2279,7 +2548,7 @@ export default function CourseExplorer({
     setDataError('');
     setDataMessage('');
     try {
-      const parsedDataset = parseCourseDataset(await file.text(), file.name);
+      const parsedDataset = parseCourseDataset(await readImport(file), file.name);
       const isGenericFile = /^courses?$/i.test(
         file.name.replace(/\.[^/.]+$/, '').trim(),
       );
@@ -2384,7 +2653,7 @@ export default function CourseExplorer({
     setProgramPlanError('');
     setProgramPlanMessage('');
     try {
-      const plans = parseProgramPlans(await file.text());
+      const plans = parseProgramPlans(await readImport(file));
       setUndoSelection(null);
       const importedIds = new Set(plans.map((plan) => plan.id));
       setCustomProgramPlans((current) => [
@@ -2505,7 +2774,7 @@ export default function CourseExplorer({
 
   useEffect(() => {
     if (storageReady) {
-      persistStorage([[ACTIVE_PROGRAM_STORAGE_KEY, programPlanId]]);
+      void persistStorage([[ACTIVE_PROGRAM_STORAGE_KEY, programPlanId]]);
     }
   }, [persistStorage, programPlanId, storageReady]);
 
@@ -3008,6 +3277,14 @@ export default function CourseExplorer({
     const matches = initialCourses.filter((course) => {
       if (onlySelected) return selectedIds.includes(course.id);
       if (
+        additionsOnly &&
+        (!hasKnownMeetings(course) ||
+          selectedCourses.some(
+            (c) => courseFamilyKey(c) === courseFamilyKey(course),
+          ))
+      )
+        return false;
+      if (
         multiOnly &&
         (!sectionNumber(course) || !families.has(sectionKey(course)))
       )
@@ -3130,6 +3407,7 @@ export default function CourseExplorer({
     day,
     onlySelected,
     onlyNoConflict,
+    additionsOnly,
     planScope,
     multiOnly,
     families,
@@ -3150,6 +3428,129 @@ export default function CourseExplorer({
     limited && !showAllSections
       ? matchedSections
       : (visiting ?? catalogMatches);
+  // Same local plan and same accounting rules as the programme summary.
+  // A replacement displaces only the existing section in the active term.
+  function proposedChoice(course:Course, previous?:Course) {
+    const ids = [...selectedIds.filter(id => id !== previous?.id), course.id]
+    const marks = {...activeDesignations}
+    const key = designationLookupKey(course)
+    const role = previous
+      ? getCourseRoleEligibility(course,activePlan).status==='ineligible'?'non-degree':courseDesignation(previous)
+      : courseDesignation(course)
+    if (previous || (role!=='unset' && !getStoredCourseDesignation(course,marks))) {
+      for (const item of initialCourses)
+        if(courseFamilyKey(item)===courseFamilyKey(course)) delete marks[item.code]
+      marks[key]=role
+    }
+    return {ids,marks}
+  }
+
+  const windowMode = !!(slot || target) && !onlySelected && !comparison.mode && !visiting
+  const windowRows:WindowRow[] = []
+  if (windowMode && view==='courses' && workspaceMode==='catalog') {
+    const open = gaps(programGaps)
+    for (const course of catalogMatches) {
+      if(selectedIds.includes(course.id) || isPlannedCourse(course) || !isCourseApplicable(course,activePlan) && !!target) continue
+      const role=getCourseRoleEligibility(course,activePlan).status
+      if(eligibleOnly && role!=='eligible') continue
+      const hit=slot?coverage(course,slot):'full'
+      if(hit==='none'||(fullOnly&&hit!=='full'))continue
+      const previous=selectedCourses.find(other=>courseFamilyKey(other)===courseFamilyKey(course))
+      const rest=selectedCourses.filter(other=>other!==previous)
+      const clashLines=rest.flatMap(other=>getConflictSlots(course,other).map(s=>
+        '与'+other.name+'冲突 · '+formatConflictSlot(s)))
+      const pending=pendingPeers(course,selectedCourses).length
+      const known=hasKnownMeetings(course)
+      const blocked=course.subject==='体育学' && selectedSportsCourses.some(c=>c!==previous)
+      const {marks}=proposedChoice(course,previous)
+      const semesterCourses=initialCourses.filter(item=>item===course||rest.includes(item))
+      const combined:Course[]=[]
+      const designations:Record<string,CourseDesignation>={}
+      for(const dataset of availableDatasets) {
+        const current=dataset.id===activeTermId
+        const list=current?semesterCourses:dataset.courses.filter(c=>selectedByTerm[dataset.id]?.includes(c.id))
+        for(const item of list){
+          if(combined.some(c=>coursesShareIdentity(c,item)))continue
+          combined.push(item)
+          const stored=getStoredCourseDesignation(item,current?marks:designationsByTerm[dataset.id]??{})
+          if(stored!==undefined)designations[designationLookupKey(item)]=stored
+        }
+      }
+      const next=calculateProgramGaps({
+        selectedCourses:combined,semesterCourses,designations,historicalRecords,
+        exemptionStatus:englishExemptionStatus,plan:activePlan,termLabel:activeDataset.label,
+        futureCourses:futureSpringCourses,
+      })
+      const after=gaps(next)
+      const gains=targetKeys.filter(k=>open[k]>after[k])
+      if(target && (!gains.includes(target)||blocked))continue
+      const delta=(n:number)=>(n>0?'+':'')+formatCredits(n)
+      const changes=[
+        '学期有效 '+delta(next.semesterCredits-programGaps.semesterCredits)+' 分',
+        '累计 '+delta(next.totalCredits-programGaps.totalCredits)+' 分',
+        ...gains.filter(k=>k!=='semester').map(k=>targets[k]+'缺口 −'+formatCredits(open[k]-after[k])+unit(k)),
+      ]
+      if(!gains.some(k=>k!=='semester'))changes.push('分类及门数缺口未减少')
+      for(const k of targetKeys)if(open[k]<after[k])changes.push(targets[k]+'缺口增加 '+formatCredits(after[k]-open[k])+unit(k))
+      if(!isCourseApplicable(course,activePlan))changes.push('适用范围需核对')
+      const status=[
+        blocked?'体育课限选一门，请先核对原课':'',
+        !known?'本班排课不完整':clashLines.length?'整班有冲突':pending?'无已知冲突':'全部课次与已选课无冲突',
+        pending?'仍有 '+pending+' 门排课待定':''
+      ].filter(Boolean).join(' · ')
+      windowRows.push({course,previous,full:hit==='full',pending:pending+Number(!known),
+        clashes:[...new Set(clashLines)],blocked,benefit:gains.length>0,
+        role:({eligible:'学位可认定',approval_required:'学位需审批',verification:'学位待核验',ineligible:'不可认定学位'})[role],
+        changes:changes.join(' · '),status})
+    }
+    if(sort==='plan') windowRows.sort((a,b)=>windowRank(a)-windowRank(b))
+  }
+  async function saveWindow(row:WindowRow) {
+    if(row.blocked||selectedIds.includes(row.course.id)||!windowRows.some(r=>r.course.id===row.course.id&&!r.blocked))return false
+    const {ids,marks}=proposedChoice(row.course,row.previous)
+    if(!await commitSelection(ids,marks))return false
+    rememberSelection()
+    setSaveFailed(false)
+    setPeekId('')
+    setSelectionMessage((row.previous?'已换班至':'已加入')+'「'+row.course.name+'」 · '+shelf.name)
+    return true
+  }
+  function backToWindow() {
+    const { origin } = catalogNavigation.current;
+    if (catalogNavigation.termId !== activeTermId) return;
+    dispatchCatalog({ type: 'return' });
+    if (!origin || origin.termId !== activeTermId ||
+        Boolean(slot) !== Boolean(origin.slot) ||
+        (origin.source === 'guide' ? !target : !origin.slot)) return;
+
+    // Navigation never restores a previous selection or changes the active plan.
+    const cell = origin.slot;
+    if (cell) {
+      setWeek(cell.week);
+      setPeekId('');
+      setWorkspaceMode(origin.mode);
+      setTimetableOpen(origin.expanded);
+      setMobilePlanOpen(origin.source === 'map');
+    } else {
+      setView('guide');
+    }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const visible = (selector: string) =>
+        Array.from(document.querySelectorAll<HTMLElement>(selector))
+          .find(e => e.offsetWidth && !e.closest('[inert]'));
+      const root = origin.source === 'map' ? '.mobile-plan-sheet .week-map'
+        : origin.source === 'planner' ? '.hs-week'
+        : origin.expanded ? '[role="dialog"] .week-board' : '.inline-timetable .week-board';
+      const anchor = cell
+        ? visible(root + ' [data-window-cell="' + cell.dayIndex + '-' + cell.start + '"]:not(:disabled)')
+          ?? visible(root + ' select[aria-label$="周次"], ' + root + ' .side-title')
+          ?? visible('select[aria-label$="周次"]')
+        : visible('[data-goal="' + target + '"]') ?? visible('.guide-draft button');
+      window.scrollTo({ top: origin.y, behavior: 'instant' });
+      anchor?.focus({ preventScroll: true });
+      anchor?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    }));
+  }
   const recommendationPlans = useMemo<RecommendationPlan[]>(
     () =>
       recommendationDialogOpen
@@ -3276,13 +3677,38 @@ export default function CourseExplorer({
     });
   }
 
-  function undoLastSelection() {
-    if (!undoSelection || undoSelection.termId !== activeTermId) return;
-    setSelectedIdsForActive(undoSelection.ids);
-    setDesignationsByTerm((current) => ({
-      ...current,
-      [activeTermId]: undoSelection.designations,
-    }));
+  const [clearError, setClearError] = useState('');
+  const [clearing, setClearing] = useState(false);
+  async function commitSelection(ids: typeof selectedIds, attributes: typeof activeDesignations) {
+    const selections = { ...selectedByTerm, [activeTermId]: ids };
+    const marks = { ...designationsByTerm, [activeTermId]: attributes };
+    const source = planWrites(planBook, selectedByTerm, designationsByTerm)[0][1];
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    try {
+      const ok = await persistStorage(planWrites(planBook, selections, marks), source);
+      if (ok) {
+        setSelectedByTerm(current => current === selectedByTerm ? selections : current);
+        setDesignationsByTerm(current => current === designationsByTerm ? marks : current);
+      }
+      return ok;
+    } finally {
+      window.removeEventListener('beforeunload', warn);
+    }
+  }
+
+  async function undoLastSelection() {
+    if (undoBusy || !undoSelection || undoSelection.termId !== activeTermId)
+      return;
+    setUndoBusy(true);
+    const ok = await commitSelection(undoSelection.ids, undoSelection.designations);
+    setUndoBusy(false);
+    if (!ok) {
+      setSelectionMessage('撤销未保存，请检查存储空间或刷新核对当前方案。');
+      return;
+    }
     setUndoSelection(null);
     setSelectionMessage('已撤销上一步选课操作');
   }
@@ -3465,11 +3891,17 @@ export default function CourseExplorer({
     setDataMessage('');
   }
 
-  function clearSelectedCourses() {
-    if (!selectedCourses.length) return;
+  async function clearSelectedCourses() {
+    if (!selectedCourses.length || clearing) return;
+    setClearing(true);
+    setClearError('');
+    const ok = await commitSelection([], {});
+    setClearing(false);
+    if (!ok) {
+      setClearError('清空未保存。请检查本机空间后重试，或刷新核对其他页面的更改。');
+      return;
+    }
     rememberSelection();
-    setSelectedIdsForActive([]);
-    setDesignationsByTerm((current) => ({ ...current, [activeTermId]: {} }));
     setClearDialogOpen(false);
     setSelectionMessage('已清空「' + shelf.name + '」的已选课程');
   }
@@ -3511,6 +3943,7 @@ export default function CourseExplorer({
     anchor.href = url;
     anchor.download = '我的课程表.csv';
     anchor.click();
+    setExportReminderOpen(false);
     URL.revokeObjectURL(url);
   }
 
@@ -3606,19 +4039,7 @@ export default function CourseExplorer({
       !Array.isArray(value.programPlans) ||
       !value.programPlans.every(isProgramPlan) ||
       !Array.isArray(value.historicalRecords) ||
-      !value.historicalRecords.every(
-        (record) =>
-          record &&
-          typeof record.id === 'string' &&
-          typeof record.term === 'string' &&
-          typeof record.courseName === 'string' &&
-          typeof record.courseCode === 'string' &&
-          typeof record.credits === 'number' &&
-          Number.isFinite(record.credits) &&
-          record.credits >= 0 &&
-          typeof record.category === 'string' &&
-          validHistoryExtensions(record),
-      ) ||
+      !value.historicalRecords.every(validHistoryRecord) ||
       !['normal', 'planned', 'approved'].includes(
         value.englishExemptionStatus || '',
       )
@@ -3639,10 +4060,11 @@ export default function CourseExplorer({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
+    setRestoreError('');
     setDataManagementError('');
     setDataManagementMessage('');
     try {
-      const payload = parseBackupPayload(JSON.parse(await file.text()));
+      const payload = parseBackupPayload(JSON.parse(await readImport(file)));
       const currentCourseIds = new Set(
         [...availableDatasets, ...payload.customDatasets].flatMap((dataset) =>
           dataset.courses.map((course) => course.id),
@@ -3665,11 +4087,13 @@ export default function CourseExplorer({
         (dataset) => !existingDatasetIds.has(dataset.id),
       ).length;
       const replaced = payload.customDatasets.length - added;
+      const baseline = await withStorageLock(readRestoreValues);
       setRestorePreview({
+        baseline,
         payload,
         summary: [
           payload.daily
-            ? `备份含 ${payload.daily.items.length} 条日程和待办、${payload.daily.changes?.length ?? 0} 条调课记录，将覆盖本机工作台数据。`
+            ? `备份含 ${payload.daily.items.length} 条日程和待办、${(payload.daily.changes?.length ?? 0) + (payload.daily.stops?.length ?? 0)} 条调课记录，将覆盖本机工作台数据。`
             : '旧版备份不包含工作台数据，保留本机日程与待办。',
           `将覆盖本机全部选课方案，备份含 ${archived.length} 套非当前方案。请先导出本机备份。`,
           `将新增 ${added} 个课程数据集，替换 ${replaced} 个同名数据集。`,
@@ -3687,44 +4111,107 @@ export default function CourseExplorer({
     }
   }
 
-  function applyRestore() {
-    if (!restorePreview) return;
-    setUndoSelection(null);
-    setSelectionMessage('');
-    const { payload } = restorePreview;
-    if (payload.daily && !saveDaily(payload.daily)) {
-      setDataManagementError('工作台数据保存失败，已停止恢复。');
-      return;
-    }
-    setCustomDatasets(payload.customDatasets);
-    setActiveTermId(
+  async function applyRestore() {
+    if (!restorePreview || restoring) return;
+    const { payload, baseline } = restorePreview;
+    const term =
       TERM_TEMPLATE_IDS.has(payload.activeTermId) ||
-        payload.customDatasets.some(
-          (dataset) => dataset.id === payload.activeTermId,
-        )
-        ? payload.activeTermId
-        : DEFAULT_TERM_ID,
-    );
-    setPlanBook(payload.planBook ?? {});
-    setPeekId('');
-    setSelectedByTerm(payload.selectedByTerm);
-    setDesignationsByTerm(payload.designationsByTerm);
-    setCustomProgramPlans(payload.programPlans);
-    const restoredPlanId = payload.programPlanId;
-    if (
-      restoredPlanId &&
-      [...PROGRAM_PLANS, ...payload.programPlans].some(
-        (plan) => plan.id === restoredPlanId,
+      payload.customDatasets.some(
+        (dataset) => dataset.id === payload.activeTermId,
       )
-    ) {
-      setProgramPlanId(restoredPlanId);
-    }
-    setHistoricalRecords(payload.historicalRecords);
-    setEnglishExemptionStatus(payload.englishExemptionStatus);
-    setRestorePreview(null);
-    setDataManagementMessage(
-      '备份已恢复；原有内置课程数据仍保留，无法匹配的记录未被删除。',
+        ? payload.activeTermId
+        : DEFAULT_TERM_ID;
+    const plans = [...PROGRAM_PLANS, ...payload.programPlans];
+    const program =
+      plans.find((plan) => plan.id === payload.programPlanId)?.id ??
+      plans.find((plan) => plan.id === programPlanId)?.id ??
+      plans[0].id;
+    const entries: Write[] = [];
+    if (payload.daily) entries.push([DAILY_KEY, JSON.stringify(payload.daily)]);
+    entries.push(
+      ...planWrites(
+        payload.planBook ?? {},
+        payload.selectedByTerm,
+        payload.designationsByTerm,
+      ),
+      [COURSE_DATASETS_STORAGE_KEY, JSON.stringify(payload.customDatasets)],
+      [ACTIVE_TERM_STORAGE_KEY, term],
+      [PROGRAM_PLANS_STORAGE_KEY, JSON.stringify(payload.programPlans)],
+      [ACTIVE_PROGRAM_STORAGE_KEY, program],
+      [
+        HISTORICAL_RECORDS_STORAGE_KEY,
+        JSON.stringify(payload.historicalRecords),
+      ],
+      [ENGLISH_EXEMPTION_STORAGE_KEY, payload.englishExemptionStatus],
     );
+    setRestoring(true);
+    setRestoreError('');
+    setDataManagementError('');
+    setDataManagementMessage('');
+    try {
+      await withStorageLock(() => {
+        if (
+          storageReadFailed.current ||
+          restoreKeys.some(
+            (key) =>
+              baseline.get(key) !== localStorage.getItem(key) ||
+              baseline.get(key) !== observed.current.get(key),
+          )
+        ) {
+          setRestorePreview(null);
+          setRestoreError(
+            '恢复失败。本机记录已变化或不可读，请刷新后重新选择备份。',
+          );
+          return;
+        }
+        const result = writeBatch(entries);
+        if (result === 'pending') {
+          storageReadFailed.current = true;
+          setPendingRecovery(true);
+          return;
+        }
+        if (result !== 'saved') {
+          setStorageStatus('error');
+          setRestoreError(
+            '恢复失败。原记录已保留，请检查浏览器存储空间后重试。',
+          );
+          return;
+        }
+        // Publish only after every value, including legacy mirrors, was verified.
+        generation.current++;
+        for (const [key, value] of entries) {
+          damaged.current.delete(key);
+          observed.current.set(key, value);
+        }
+        setUndoSelection(null);
+        setSelectionMessage('');
+        if (payload.daily) {
+          setDaily(payload.daily);
+          setDailyError(false);
+        }
+        setProtectedData(damaged.current.size > 0);
+        setCustomDatasets(payload.customDatasets);
+        setActiveTermId(term);
+        setPlanBook(payload.planBook ?? {});
+        setPeekId('');
+        setSelectedByTerm(payload.selectedByTerm);
+        setDesignationsByTerm(payload.designationsByTerm);
+        setCustomProgramPlans(payload.programPlans);
+        setProgramPlanId(program);
+        setHistoricalRecords(payload.historicalRecords);
+        setEnglishExemptionStatus(payload.englishExemptionStatus);
+        setSaveFailed(false);
+        setStorageStatus('saved');
+        setRestorePreview(null);
+        setDataManagementMessage(
+          '备份已恢复；原有内置课程数据仍保留，无法匹配的记录未被删除。',
+        );
+      });
+    } catch {
+      setRestoreError('恢复失败。无法访问本机存储，请刷新后核对。');
+    } finally {
+      setRestoring(false);
+    }
   }
 
   function addHistoricalRecord() {
@@ -3833,8 +4320,8 @@ export default function CourseExplorer({
     );
   }
 
-  function completeSettings() {
-    const saved = persistStorage([
+  async function completeSettings() {
+    const saved = await persistStorage([
       [ACTIVE_PROGRAM_STORAGE_KEY, programPlanId],
       [ENGLISH_EXEMPTION_STORAGE_KEY, englishExemptionStatus],
       [INITIAL_SETTINGS_STORAGE_KEY, '1'],
@@ -3849,7 +4336,21 @@ export default function CourseExplorer({
     setSettingsOpen(false);
   }
 
-  function jumpToCourses(patch: Partial<CatalogBrowse>) {
+  function jumpToCourses(
+    patch: Partial<CatalogBrowse>,
+    source: NonNullable<CatalogBrowse['origin']>['source'] = 'guide',
+  ) {
+    if(patch.slot||patch.target){
+      patch = { ...patch, origin: {
+        termId: activeTermId, slot: patch.slot, source,
+        mode: workspaceMode, expanded: timetableOpen, y: window.scrollY,
+      }};
+      setMobilePlanOpen(false);
+      setComparison(c=>({...c,mode:false,open:false}))
+      setPeekId('')
+      setFiltersOpen(false)
+      setSheetTrial(false)
+    }
     dispatchCatalog({
       type: 'focus',
       scope: patch.scope ?? 'all',
@@ -3902,6 +4403,7 @@ export default function CourseExplorer({
       !results.has(sectionKey(c)) ||
       results.get(sectionKey(c))?.[0] === c,
   );
+  const matchCount = new Set((windowMode?windowRows.map(r=>r.course):filteredCourses).map(courseFamilyKey)).size;
   const activeFilterChips = [
     ...(sort === 'plan'
       ? []
@@ -3931,10 +4433,10 @@ export default function CourseExplorer({
           },
         ]
       : []),
-    ...(slot
+    ...(slot && !windowMode
       ? [
           {
-            label: `第${slot.week}周 ${DAYS[slot.dayIndex]} ${slot.start}–${slot.end}节`,
+            label: `第${slot.week}周 ${DAYS[slot.dayIndex]} ${slot.start===slot.end?slot.start:slot.start+'–'+slot.end}节`,
             clear: () => patchCatalog({ slot: undefined }),
           },
         ]
@@ -3947,7 +4449,7 @@ export default function CourseExplorer({
           },
         ]
       : []),
-    ...(!sections && query.trim()
+    ...(!windowMode && !sections && query.trim()
       ? [{ label: '搜索：' + query.trim(), clear: () => setQuery('') }]
       : []),
     ...(college !== '全部院系'
@@ -3973,6 +4475,14 @@ export default function CourseExplorer({
           {
             label: planScope === 'core' ? '本方案核心课' : '本方案专业课',
             clear: () => patchCatalog({ scope: 'all' }),
+          },
+        ]
+      : []),
+    ...(additionsOnly
+      ? [
+          {
+            label: '已排课且未选',
+            clear: () => patchCatalog({ additionsOnly: false }),
           },
         ]
       : []),
@@ -4035,7 +4545,9 @@ export default function CourseExplorer({
         };
       })
     : [];
-  const availableSections = sectionRows.filter((row) => row.rank === 0).length;
+  const availableSections = sectionRows.filter(
+    (row) => row.rank === 0 && !selectedIds.includes(row.course.id),
+  ).length;
   if (freeFirst) sectionRows.sort((a, b) => a.rank - b.rank);
   const visibleSections = sectionRows
     .filter(
@@ -4080,18 +4592,27 @@ export default function CourseExplorer({
         slots: getConflictSlots(preview, c),
       }))
     : [];
+  const trialPool = sections
+    ? visibleSections
+    : preview
+      ? (results.get(sectionKey(preview)) ?? [])
+      : [];
+  const pendingCount = (course: Course) =>
+    pendingPeers(course, selectedCourses).length;
   const planner = (inSheet = false) => (
     <LakePlanner
       switcher={
-        inSheet && sections && preview
+        inSheet && trialPool.length && preview
           ? {
-              items: visibleSections
+              items: trialPool
                 .filter((c) => !selectedIds.includes(c.id))
                 .map((c) => ({ course: c, conflict: clashes(c).length > 0 })),
               select: focusSection,
             }
           : undefined
       }
+      availability={preview ? availability(preview, selectedCourses) : ''}
+      pending={preview ? pendingCount(preview) : 0}
       current={inTerm ? currentWeek : null}
       openDrafts={() => setDraftMode(drafts.length > 1 ? 'compare' : 'manage')}
       canCompare={drafts.length > 1}
@@ -4100,6 +4621,8 @@ export default function CourseExplorer({
         Boolean(preview && !hasKnownMeetings(preview))
       }
       cancelPreview={() => setPeekId('')}
+      pendingTotal={selectedCourses.filter(c=>!hasKnownMeetings(c)).length}
+      backup={exportBackup}
       effective={semesterEligibleCredits}
       minimum={programGaps.semesterMinimumTarget}
       missingRequired={required.length}
@@ -4137,7 +4660,7 @@ export default function CourseExplorer({
       detail={setDetailCourse}
       find={(dayIndex, n) => {
         setSheetTrial(false);
-        jumpToCourses({ slot: { week, dayIndex, start: n, end: n } });
+        jumpToCourses({ slot: { week, dayIndex, start: n, end: n } }, 'planner');
       }}
       open={() => setTimetableOpen(true)}
       guide={() => setView('guide')}
@@ -4353,7 +4876,7 @@ export default function CourseExplorer({
               ? tryCourse(preview)
               : showTimetable()
           }
-          find={(slot) => jumpToCourses({ slot })}
+          find={(slot) => jumpToCourses({ slot }, 'map')}
           inspect={(id) =>
             setDetailCourse(selectedCourses.find((c) => c.id === id) ?? null)
           }
@@ -4532,7 +5055,7 @@ export default function CourseExplorer({
         type="button"
         className="clear-selection"
         disabled={!selectedCourses.length}
-        onClick={() => setClearDialogOpen(true)}
+        onClick={() => {setClearError('');setClearDialogOpen(true)}}
       >
         <Trash2 />
         清空当前方案
@@ -4583,7 +5106,7 @@ export default function CourseExplorer({
       inspect={(id) =>
         setDetailCourse(selectedCourses.find((c) => c.id === id) ?? null)
       }
-      find={(slot) => jumpToCourses({ slot })}
+      find={(slot) => jumpToCourses({ slot }, 'board')}
     />
   );
 
@@ -4603,7 +5126,43 @@ export default function CourseExplorer({
       <path d="M5 13 13 3 23 19 18 16 13 10 10 14Z" fill="#1a5d50" />
     </svg>
   );
-  if (!storageReady) return <main aria-busy="true">正在读取本机课表…</main>;
+  if (pendingRecovery)
+    return (
+      <main className="p-6" role="alert">
+        <h1>保存失败，原记录尚未完全恢复</h1>
+        <p>
+          已暂停写入。请释放存储空间并允许本站保存数据，再刷新重试。请勿清除本站数据。
+        </p>
+        <button onClick={() => location.reload()}>刷新并恢复原记录</button>
+      </main>
+    );
+  if (!storageReady) return <main><Loading message="正在读取本机课表…"/></main>
+  function jumpPage(dest:Destination,search?:string){
+    if(dest==='today'){
+      if(catalog) navigate(false)
+      else document.querySelector<HTMLButtonElement>('.daily-shell nav button[aria-label="今日"]')?.click()
+      return
+    }
+    if(dest==='courses'){
+      showCatalog()
+      if(search!==undefined){clearFilters();setQuery(search);setFiltersOpen(false);setComparison(v=>({...v,mode:false}))}
+      requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('#course-search')?.focus())
+    }else if(dest==='timetable')showTimetable()
+    else setView(dest)
+    if(!catalog)navigate(true)
+  }
+  const saved=!dailyError&&!protectedData&&storageStatus!=='error'
+  const finder=<Finder run={jumpPage} courses={initialCourses}/>
+  const pendingTotal=selectedCourses.filter(c=>!hasKnownMeetings(c)).length
+  const goals:[string,number,number|null|undefined,string][]=[
+   ['核心学位课',programGaps.coreCount,programGaps.coreTarget,'门'],
+   ['专业学位课',programGaps.professionalCount,programGaps.professionalTarget,'门'],
+   ['专业学位学分',programCreditSummary.professionalDegreeCredits,activePlan.degreeCourseCredits,'分'],
+   ['普通公共选修',programCreditSummary.ordinaryPublicElectiveCredits,publicElectiveTarget,'分']]
+  function eligibility(c:Course){
+    const state=getCourseRoleEligibility(c,activePlan).status
+    return <small className="j-role" data-status={state}>学位 · {{eligible:'可认定',approval_required:'需审批',verification:'待核验',ineligible:'不可认定'}[state]}</small>
+  }
   if (!catalog)
     return (
       <Daily
@@ -4625,8 +5184,16 @@ export default function CourseExplorer({
           setDarkMode(!darkMode);
         }}
         catalog={() => navigate(true)}
+        finder={finder}
+        guide={()=>jumpPage('guide')}
+        dataPage={()=>jumpPage('data')}
+        backup={exportBackup}
+        credit={formatCredits(programCreditSummary.estimatedCredits)+(activePlan.totalCredits?' / '+activePlan.totalCredits:' 分')}
+        saved={saved}
+        status={!saved?'保存需核对':storageStatus==='loading'?'读取中':'本机已保存'}
         brand={brand}
         error={dailyError}
+        protectedData={protectedData}
       />
     );
   return (
@@ -4637,12 +5204,15 @@ export default function CourseExplorer({
       data-sections={
         sections && workspaceMode === 'catalog' && view === 'courses'
       }
+      data-window={windowMode&&view==='courses'&&workspaceMode==='catalog'?'results':undefined}
       data-mode={view === 'courses' ? workspaceMode : view}
       data-layout={catalogLayout}
     >
       <a className="skip-link" href="#workspace-content">
         跳到主要内容
       </a>
+      {reading&&<Loading message={reading}/>}
+      {!saved&&<output className="j-notice">本机保存异常，请先核对记录。<button onClick={()=>setView('data')}>打开备份与恢复</button></output>}
       <div className="app-shell">
         {storageReady && roomCorrection.changes.length > 0 && (
           <div className="workspace-feedback">
@@ -4703,10 +5273,10 @@ export default function CourseExplorer({
                 aria-label="返回今日工作台"
                 onClick={() => navigate(false)}
               >
-                {brand} HIAS <b>今日</b>
+                {brand} HIAS <b>‹ 今日</b>
               </button>
             )}
-            {view === 'courses' && (
+            {(view === 'courses' || view === 'guide') && (
               <PlanStudio
                 key={activeTermId + ':' + remoteRevision}
                 plans={drafts}
@@ -4719,6 +5289,7 @@ export default function CourseExplorer({
                 commit={changeDrafts}
               />
             )}
+            {finder}
             <label
               className="mode-picker"
               title={followSystem ? '界面主题 · 跟随系统' : '界面主题'}
@@ -4884,17 +5455,29 @@ export default function CourseExplorer({
               </button>
             </div>
           </div>
-          {saveFailed && view === 'courses' && (
-            <p className="workspace-feedback is-error" role="alert">
-              保存失败，请导出备份
+          {protectedData && (
+            <p role="alert" className="workspace-feedback is-error">
+              本机记录异常或已变化，部分修改无法保存。请先刷新核对，必要时从有效备份恢复。
             </p>
           )}
-          {(dataMessage || dataError) && view !== 'data' && (
+          {saveFailed && !protectedData && view === 'courses' && (
+            <p className="workspace-feedback is-error" role="alert">
+              保存失败，本次更改未保存。请检查存储空间并重试。
+            </p>
+          )}
+          {(dataError || dataMessage) && view !== 'data' && (
             <div
               className={'workspace-feedback ' + (dataError ? 'is-error' : '')}
               role={dataError ? 'alert' : 'status'}
             >
-              {dataError || dataMessage}
+              {!dataError && spring && dataMessage.startsWith('已加载“') ? (
+                <details>
+                  <summary>春季导入结果 · 查看保留记录与待核对项</summary>
+                  {dataMessage}
+                </details>
+              ) : (
+                dataError || dataMessage
+              )}
             </div>
           )}
           {conflictPairs.length > 0 && (
@@ -5150,7 +5733,7 @@ export default function CourseExplorer({
                                   else e.currentTarget.blur();
                                 }
                               }}
-                              placeholder="课名、教师、教室"
+                              placeholder="课名、教师、星期"
                               title="可用空格组合搜索，例如 英语 杨莉 周四"
                               value={query}
                               onChange={(event) => setQuery(event.target.value)}
@@ -5211,8 +5794,16 @@ export default function CourseExplorer({
                           open={filtersOpen}
                           onOpenChange={setFiltersOpen}
                         >
-                          <CollapsibleContent id="advanced-filters">
+                          <CollapsibleContent id="advanced-filters" onKeyDown={e=>{
+                            if(e.key==='Escape'&&!e.nativeEvent.isComposing){
+                              setFiltersOpen(false)
+                              document.querySelector<HTMLButtonElement>('.filter-toggle')?.focus()
+                            }
+                          }}>
                             <div className="filter-reveal-inner">
+                              <div className="j-drawer-head"><strong aria-live="polite">匹配 {matchCount} 门</strong>
+                                <button onClick={()=>{setFiltersOpen(false);document.querySelector<HTMLButtonElement>('.filter-toggle')?.focus()}}>完成</button>
+                              </div>
                               <div className="catalog-tools">
                                 <label className="order-select">
                                   <ArrowDownUp size={16} />
@@ -5498,13 +6089,42 @@ export default function CourseExplorer({
                         )}
                       </div>
 
-                      {catalogNavigation.returnBrowse && !onlySelected && (
+                      {!visiting &&
+                        !onlySelected && (!windowMode || filtersOpen) &&
+                        activeFilterChips.length > 0 && (
+                          <div
+                            aria-live="polite"
+                            className="filter-result-count"
+                          >
+                            <strong>匹配 {matchCount} 门</strong>
+                            {!windowMode && filteredCourses.length > matchCount && (
+                              <span>{filteredCourses.length} 条匹配记录</span>
+                            )}
+                            {filtersOpen && (
+                              <button onClick={() => setFiltersOpen(false)}>
+                                收起筛选
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      {catalogNavigation.returnBrowse && !onlySelected && !windowMode && (
                         <p className="browse-return-note">
                           {slot
-                            ? '显示覆盖该时段的课程，其他时段仍需核对。'
+                            ? '显示与时段相交的课程。'
                             : degreeGap
                               ? '按当前方案估算可补的专业学位学分。'
-                              : '已按培养要求筛选。'}
+                              : additionsOnly
+                                ? '已排课且未选的课程。' +
+                                  (onlyNoConflict
+                                    ? '已排除已知时段冲突。'
+                                    : '') +
+                                  (selectedCourses.some(
+                                    (c) => !hasKnownMeetings(c),
+                                  )
+                                    ? '仍有已选课程排课待定。'
+                                    : '') +
+                                  '学分归属需按培养要求核对。'
+                                : '已按培养要求筛选。'}
                           <button
                             type="button"
                             onClick={() => dispatchCatalog({ type: 'return' })}
@@ -5553,14 +6173,21 @@ export default function CourseExplorer({
                           <Button
                             variant="ghost"
                             className="text-rose-700"
-                            onClick={() => setClearDialogOpen(true)}
+                            onClick={() => {setClearError('');setClearDialogOpen(true)}}
                           >
                             <Trash2 />
                             清空当前方案
                           </Button>
                         </div>
                       )}
-                      {sections ? (
+                      {windowMode ? (
+                        <WindowResults key={JSON.stringify([activeTermId,shelf.id,remoteRevision])}
+                          rows={windowRows} selected={selectedIds} browse={catalogNavigation.current} patch={patchCatalog}
+                          exit={()=>{
+                            dispatchCatalog({type:'return'})
+                            requestAnimationFrame(()=>document.querySelector<HTMLInputElement>('#course-search')?.focus({preventScroll:true}))
+                          }} back={backToWindow} plan={activeTermDisplayLabel+' · '+shelf.name} save={saveWindow}/>
+                      ) : sections ? (
                         <div className="hs-classes" data-common={!!sharedWeeks}>
                           {!visiting && (
                             <h2>
@@ -5630,11 +6257,11 @@ export default function CourseExplorer({
                               </label>
                             )}
                           </div>
-                          {availableSections < sectionRows.length &&
+                          {sectionRows.some((row) => row.rank !== 0) &&
                             !hideBusy && (
                               <div className="section-sort">
                                 <span>
-                                  {availableSections} 个班次无已知冲突
+                                  {availableSections} 个候选班次无已知冲突
                                 </span>
                                 {availableSections > 0 && (
                                   <button
@@ -5661,8 +6288,16 @@ export default function CourseExplorer({
                                 所有班次都有冲突，查看全部
                               </button>
                             )}
+                          {sectionRows.length > 0 &&
+                            pendingCount(sectionRows[0].course) > 0 && (
+                              <p className="pending-classes">
+                                已选课中有 {pendingCount(sectionRows[0].course)}{' '}
+                                门排课待定，以下仅核对已知时段。
+                              </p>
+                            )}
                           <SectionGroups
                             courses={visibleSections}
+                            pending={pendingCount}
                             focus={focusCourse}
                             picked={selectedIds}
                             clashes={clashes}
@@ -5746,23 +6381,28 @@ export default function CourseExplorer({
                               : 'catalog-grid catalog-compact catalog-cards'
                           }
                         >
-                          {catalogLayout === 'list' && (
-                            <div className="ledger-line ledger-head">
-                              <span>
-                                课程信息{' '}
-                                <small>
-                                  · {directory.length}{' '}
-                                  {comparison.mode ? '条' : '门'}
-                                </small>
-                              </span>
-                              <span>
-                                上课安排　<small>所列时段均须上课</small>
-                              </span>
-                              <span className="exam-column">考核方式</span>
-                              <span>学分</span>
-                              <span>操作</span>
-                            </div>
-                          )}
+                          {catalogLayout === 'list' &&
+                            !(
+                              directory.length === 1 &&
+                              query.trim() &&
+                              results.has(sectionKey(directory[0]))
+                            ) && (
+                              <div className="ledger-line ledger-head">
+                                <span>
+                                  课程信息{' '}
+                                  <small>
+                                    · {directory.length}{' '}
+                                    {comparison.mode ? '条' : '门'}
+                                  </small>
+                                </span>
+                                <span>
+                                  上课安排　<small>所列时段均须上课</small>
+                                </span>
+                                <span className="exam-column">考核方式</span>
+                                <span>学分</span>
+                                <span>操作</span>
+                              </div>
+                            )}
                           {directory.slice(0, visibleCount).map((course) => {
                             const family = sectionNumber(course)
                               ? families.get(sectionKey(course))
@@ -5774,7 +6414,17 @@ export default function CourseExplorer({
                                   courses={
                                     results.get(sectionKey(course)) ?? [course]
                                   }
-                                  total={family}
+                                  eligibility={eligibility(course)} total={family}
+                                  pending={pendingCount}
+                                  quick={
+                                    directory.length === 1 && !!query.trim()
+                                      ? {
+                                          preview,
+                                          tryCourse,
+                                          toggle: toggleCourse,
+                                        }
+                                      : undefined
+                                  }
                                   picked={selectedIds}
                                   clashes={clashes}
                                   known={hasKnownMeetings}
@@ -5856,6 +6506,20 @@ export default function CourseExplorer({
                                       >
                                         更换班次 <ChevronRight size={13} />
                                       </button>
+                                    )}
+                                    {eligibility(course)}
+                                    {!spring&&!hasKnownMeetings(course)&&<small className="j-pending">排课待定</small>}
+                                    {spring && (
+                                      <small
+                                        className="spring-status"
+                                        data-pending={!hasKnownMeetings(course)}
+                                      >
+                                        {hasKnownMeetings(course)
+                                          ? '已排课'
+                                          : isPlannedCourse(course)
+                                            ? '计划课 · 待排课'
+                                            : '待排课'}
+                                      </small>
                                     )}
                                     <div className="entry-sub">
                                       <span
@@ -6052,15 +6716,23 @@ export default function CourseExplorer({
                                   </button>
                                 )}
                                 <div className="course-tags">
+                                  {eligibility(course)}
                                   <Badge variant="secondary">
                                     {course.category}
                                   </Badge>
+                                  {spring && !isPlannedCourse(course) && (
+                                    <Badge variant="secondary">
+                                      {hasKnownMeetings(course)
+                                        ? '已排课'
+                                        : '待排课'}
+                                    </Badge>
+                                  )}
                                   {course.scheduleStatus === 'planned' && (
                                     <Badge
                                       className="bg-amber-50 text-amber-700"
                                       variant="secondary"
                                     >
-                                      春季计划课程
+                                      计划课 · 待排课
                                     </Badge>
                                   )}
                                   {!isCourseApplicableToPlan(
@@ -6276,7 +6948,7 @@ export default function CourseExplorer({
                         </div>
                       )}
 
-                      {!sections && visibleCount < directory.length && (
+                      {!windowMode && !sections && visibleCount < directory.length && (
                         <div className="mt-6 flex justify-center">
                           <Button
                             className="h-11 rounded-xl px-6"
@@ -6309,6 +6981,7 @@ export default function CourseExplorer({
                     dataMessage ||
                     dataError) && (
                     <div
+                      ref={importFeedback}
                       className={`mb-4 rounded-xl border px-3 py-2.5 text-sm leading-6 ${
                         dataManagementError || dataError
                           ? 'border-rose-200 bg-rose-50 text-rose-700'
@@ -6345,7 +7018,7 @@ export default function CourseExplorer({
                       <Button
                         className="mt-4 h-10"
                         variant="outline"
-                        onClick={() => programPlanFileRef.current?.click()}
+                        disabled={!!reading} onClick={() => programPlanFileRef.current?.click()}
                       >
                         <RefreshCw />
                         选择培养方案 JSON
@@ -6380,7 +7053,7 @@ export default function CourseExplorer({
                       />
                       <Button
                         className="mt-4 h-10 rounded-xl"
-                        onClick={() => dataFileRef.current?.click()}
+                        disabled={!!reading} onClick={() => dataFileRef.current?.click()}
                       >
                         选择课程数据 JSON
                       </Button>
@@ -6415,12 +7088,21 @@ export default function CourseExplorer({
                         />
                         <Button
                           className="h-10 rounded-xl"
+                          disabled={restoring||!!reading}
                           onClick={() => backupFileRef.current?.click()}
                           variant="outline"
                         >
                           <RefreshCw /> 选择备份恢复
                         </Button>
                       </div>
+                      {restoreError && !restorePreview && (
+                        <p
+                          role="alert"
+                          className="mt-3 text-sm text-rose-700 dark:text-rose-300"
+                        >
+                          {restoreError}
+                        </p>
+                      )}
                       {restorePreview && (
                         <section
                           className="restore-preview"
@@ -6432,16 +7114,29 @@ export default function CourseExplorer({
                               <li key={item}>{item}</li>
                             ))}
                           </ul>
+                          {restoreError && (
+                            <p
+                              role="alert"
+                              className="mb-2 text-sm text-rose-800"
+                            >
+                              {restoreError}
+                            </p>
+                          )}
                           <div className="flex flex-wrap gap-2">
                             <Button
                               className="h-9 rounded-lg"
+                              disabled={restoring}
                               onClick={applyRestore}
                             >
-                              确认应用恢复
+                              {restoring ? '正在核对并保存…' : '确认应用恢复'}
                             </Button>
                             <Button
                               className="h-9 rounded-lg"
-                              onClick={() => setRestorePreview(null)}
+                              disabled={restoring}
+                              onClick={() => {
+                                setRestorePreview(null);
+                                setRestoreError('');
+                              }}
                               variant="outline"
                             >
                               取消
@@ -6915,7 +7610,60 @@ export default function CourseExplorer({
                         培养设置
                       </Button>
                     </div>
+                    <div className="guide-draft">
+                      <span>
+                        {activeTermDisplayLabel} · <strong>{shelf.name}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftMode(drafts.length > 1 ? 'compare' : 'manage')
+                        }
+                      >
+                        {drafts.length > 1 ? '对比方案' : '管理方案'}{' '}
+                        <ChevronRight size={15} />
+                      </button>
+                    </div>
+                    {semesterCreditGap <= 0 && programChecks.some(check => check.severity === 'must_handle') && (
+                      <div className="gap-now">
+                        <strong>{programChecks.find(check => check.severity === 'must_handle')?.label}</strong>
+                        <button onClick={() => {
+                          const group = document.querySelector<HTMLDetailsElement>('.audit-block.must_handle');
+                          if (group) {
+                            group.open = true;
+                            group.querySelector('summary')?.focus();
+                            group.scrollIntoView({block:'center'});
+                          }
+                        }}>查看待处理</button>
+                      </div>
+                    )}
+                    {semesterCreditGap > 0 && (
+                      <div className="gap-now">
+                        <div>
+                          <strong>学期有效学分还差 {formatCredits(semesterCreditGap)} 分</strong>
+                          {required.length ? '必修待选 '+required.length+' 门 · ' : ''}
+                          {conflictPairs.length ? conflictPairs.length+' 组冲突 · ' : ''}
+                          {pendingTotal ? pendingTotal+' 门待排' : '按当前方案估算'}
+                        </div>
+                        <button data-goal="semester" onClick={() => jumpToCourses({
+                          target:scheduled?'semester':undefined,
+                          onlyNoConflict: scheduled > 0,
+                          additionsOnly: scheduled > 0,
+                        })}>{scheduled ? '找可加课程' : '查看计划课'}</button>
+                      </div>
+                    )}
+                    {scheduled>0 && targetKeys.some(k=>k!=='semester'&&gaps(programGaps)[k]>0) && (
+                      <div className="window-goals" aria-label="按培养缺口找课">
+                        <strong>按缺口找课</strong>
+                        {targetKeys.filter(k=>k!=='semester'&&gaps(programGaps)[k]>0).map(k=>
+                          <button key={k} data-goal={k} onClick={()=>jumpToCourses({target:k})}>
+                            {targets[k]}差 {formatCredits(gaps(programGaps)[k])}{unit(k)} ›
+                          </button>)}
+                      </div>
+                    )}
                     <div className="program-credit-overview">
+                      <div className="j-credit-top">
+                      <div className="j-circle" aria-hidden="true" style={{background:'conic-gradient(var(--j-teal) '+(activePlan.totalCredits?Math.min(100,programCreditSummary.estimatedCredits*100/activePlan.totalCredits):0)+'%, var(--j-line) 0)'}}><span>{activePlan.totalCredits?Math.floor(programCreditSummary.estimatedCredits*100/activePlan.totalCredits)+'%':'待核验'}</span></div>
                       <div className="program-credit-total">
                         <span>预计累计</span>
                         <strong>
@@ -6935,6 +7683,8 @@ export default function CourseExplorer({
                               : `总量还差 ${formatCredits(activePlan.totalCredits - programCreditSummary.estimatedCredits)} 学分`}
                         </span>
                       </div>
+                      </div>
+                      <Requirements goals={goals}/>
                       {activePlan.totalCredits !== null &&
                         activePlan.totalCredits > 0 && (
                           <progress
@@ -6971,6 +7721,14 @@ export default function CourseExplorer({
                           分，单独检查
                         </span>
                       </p>
+                      <section className="j-terms"><h3>各学期有效学分</h3>
+                      {availableDatasets.map(dataset=>{
+                        const list=selectedTermSummaries.find(s=>s.dataset.id===dataset.id)?.courses??[]
+                        const gaps=calculateProgramGaps({selectedCourses:allSelectedCourses,semesterCourses:list,designations:allSelectedDesignations,historicalRecords,exemptionStatus:englishExemptionStatus,plan:activePlan,termLabel:dataset.label})
+                        const pending=list.filter(c=>!hasKnownMeetings(c)).length
+                        return <div key={dataset.id}><span>{dataset.shortLabel||dataset.label}{dataset.id===activeTermId?' · 当前方案':''}</span><small>{pending?pending+' 门待排':list.length?list.length+' 门已排课':'未选课'}</small><b>{formatCredits(gaps.semesterCredits)}{gaps.semesterMinimumTarget?' / '+gaps.semesterMinimumTarget:' 分 · 无学期下限'}</b></div>
+                      })}
+                      <p>学期有效量与培养累计分别计算。总量、分类学分和学位课门数需逐项核对。计划课不代表实际开设。</p></section>
                       {englishExemptionStatus === 'approved' && (
                         <p className="px-6 pb-3 text-xs leading-5 text-slate-600">
                           获准的硕士英语免修计入秋季与培养累计，春季及已计入的历史英语不重复加分。博士学位英语仍须单独核对。
@@ -7036,7 +7794,8 @@ export default function CourseExplorer({
                                     : check.id === 'semester-minimum'
                                       ? () =>
                                           jumpToCourses({
-                                            onlyNoConflict: true,
+                                            onlyNoConflict: scheduled > 0,
+                                            additionsOnly: scheduled > 0,
                                           })
                                       : check.id === 'core-progress'
                                         ? () => jumpToCourses({ scope: 'core' })
@@ -7079,7 +7838,9 @@ export default function CourseExplorer({
                                         {check.id === 'schedule-conflicts'
                                           ? '查看冲突'
                                           : check.id === 'semester-minimum'
-                                            ? '查无冲突课'
+                                            ? scheduled
+                                              ? '查看可加班次'
+                                              : '浏览计划课'
                                             : check.id === 'core-progress'
                                               ? '找核心课'
                                               : check.id ===
@@ -7733,7 +8494,12 @@ export default function CourseExplorer({
                       const active = document.querySelector<HTMLInputElement>(
                         '.slot-group input:checked',
                       );
-                      if (!active) return true;
+                      if (!active)
+                        return (
+                          document.querySelector<HTMLButtonElement>(
+                            '.quick-section[data-preview="true"] .quick-try',
+                          ) ?? true
+                        );
                       requestAnimationFrame(() => {
                         active.closest('.slot-group')?.scrollIntoView({
                           block: 'nearest',
@@ -7816,6 +8582,7 @@ export default function CourseExplorer({
             学分
           </b>
           <small className="semester-next">
+            {pendingTotal?pendingTotal+' 待排 · ':''}
             {conflictPairs.length
               ? conflictPairs.length + ' 组冲突'
               : required.length
@@ -7863,11 +8630,15 @@ export default function CourseExplorer({
         !timetableOpen &&
         !recommendationDialogOpen && (
           <div className="selection-toast" key={selectionMessage}>
-            <output>{selectionMessage}</output>
+            <output>{!saved?'保存异常，请核对本机数据':selectionMessage}</output>
             {undoSelection && undoSelection.termId === activeTermId && (
-              <button type="button" onClick={undoLastSelection}>
+              <button
+                type="button"
+                disabled={undoBusy}
+                onClick={undoLastSelection}
+              >
                 <Undo2 />
-                撤销
+                {undoBusy ? '正在撤销…' : '撤销'}
               </button>
             )}
             <button
@@ -8095,6 +8866,15 @@ export default function CourseExplorer({
                 ))}
               </div>
             ))}
+          {trial && pendingCount(trial) > 0 && (
+            <p className="text-sm">
+              {trialConflicts.length > 0
+                ? '另有 ' + pendingCount(trial) + ' 门排课待定。'
+                : ''}
+              待核对课程 ·{' '}
+              {pendingPeers(trial, selectedCourses).map(courseTitle).join('、')}
+            </p>
+          )}
           {trialAlternatives.length > 0 && (
             <details className="switch-options">
               <summary>
@@ -8135,11 +8915,7 @@ export default function CourseExplorer({
             </details>
           )}
           {!trialConflicts.length && (
-            <p>
-              {trial && hasKnownMeetings(trial)
-                ? '与其余已选课无已知时间冲突'
-                : '上课时间待定'}
-            </p>
+            <p>{trial && availability(trial, selectedCourses)}</p>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setTrialId('')}>
@@ -8270,7 +9046,7 @@ export default function CourseExplorer({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <AlertDialog open={clearDialogOpen} onOpenChange={setClearDialogOpen}>
+      <AlertDialog open={clearDialogOpen} onOpenChange={open=>{if(!clearing)setClearDialogOpen(open)}}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>清空「{shelf.name}」的选课？</AlertDialogTitle>
@@ -8280,12 +9056,13 @@ export default function CourseExplorer({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>保留课程</AlertDialogCancel>
+            {clearError && <p role="alert">{clearError}</p>}
+            <AlertDialogCancel disabled={clearing}>保留课程</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
-              onClick={clearSelectedCourses}
+              disabled={clearing} onClick={event=>{event.preventDefault();void clearSelectedCourses()}}
             >
-              清空 {selectedCourses.length} 门课程
+              {clearing ? '正在清空…' : '清空 '+selectedCourses.length+' 门课程'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

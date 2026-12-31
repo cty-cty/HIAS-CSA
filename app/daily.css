@@ -1102,7 +1102,7 @@
 
 .daily-shell {
   .adjust,
-  .campus aside {
+  .daily-campus aside {
     display: grid;
     gap: 8px;
     background: var(--soft);
@@ -1112,15 +1112,15 @@
     overflow-wrap: anywhere;
   }
   .adjust strong,
-  .campus aside strong {
+  .daily-campus aside strong {
     display: flex;
     align-items: center;
     gap: 7px;
     color: var(--a);
   }
   .adjust span,
-  .campus p,
-  .campus small {
+  .daily-campus p,
+  .daily-campus small {
     color: var(--dim);
     font-size: 13px;
     line-height: 1.6;
@@ -1144,16 +1144,16 @@
     margin-top: 8px;
     overflow-wrap: anywhere;
   }
-  .campus > p {
+  .daily-campus > p {
     margin-top: 8px;
   }
-  .campus > div {
+  .service-groups {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
     gap: 12px;
     margin: 20px 0;
   }
-  .campus a {
+  .daily-campus a {
     padding: 16px;
     border: 1px solid var(--line);
     border-radius: 16px;
@@ -1161,10 +1161,10 @@
     color: var(--fg);
     gap: 14px;
   }
-  .campus a:hover {
+  .daily-campus a:hover {
     border-color: var(--a);
   }
-  .campus i {
+  .daily-campus i {
     border-radius: 14px;
     background: var(--soft);
     color: var(--a);
@@ -1173,20 +1173,20 @@
     width: 44px;
     height: 44px;
   }
-  .campus small {
+  .daily-campus small {
     display: block;
     margin-top: 3px;
   }
-  .campus a > svg {
+  .daily-campus a > svg {
     margin-left: auto;
     color: var(--dim);
   }
   @media (max-width: 760px) {
-    .campus > div {
+    .service-groups {
       margin: 14px 0;
       gap: 6px;
     }
-    .campus a {
+    .daily-campus a {
       padding: 10px;
     }
     .choices button {
@@ -1205,4 +1205,333 @@
       font-size: 14px;
     }
   }
+}
+.daily-shell {
+  .day-signals {
+    display: flex;
+    height: 5px;
+    gap: 3px;
+    align-items: center;
+  }
+  .days .due-mark {
+    background: var(--sun);
+    border-radius: 1px;
+    transform: rotate(45deg);
+  }
+  .days .on .due-mark {
+    background: var(--on);
+  }
+  .week-mode,
+  .week-mode > fieldset,
+  .stream-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .week-mode {
+    flex-wrap: wrap;
+    margin: 4px 0 12px;
+    color: var(--dim);
+    font-size: 13px;
+  }
+  .week-mode > fieldset {
+    margin: 0;
+    border: none;
+    min-width: 0;
+    gap: 0;
+    background: var(--bg);
+    border-radius: 14px;
+    padding: 3px;
+  }
+  .week-mode button {
+    font-size: 14px;
+    padding: 0 16px;
+    border-radius: 11px;
+  }
+  .week-mode [aria-pressed='true'] {
+    background: var(--paper);
+    color: var(--a);
+    font-weight: 650;
+    box-shadow: 0 1px 5px #112e3e18;
+  }
+  .week-stream {
+    border-top: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+  }
+  .history-toggle {
+    color: var(--dim);
+    width: 100%;
+    font-size: 13px;
+  }
+  .history-toggle[aria-expanded='true'] svg {
+    transform: rotate(180deg);
+  }
+  .stream-day {
+    display: grid;
+    grid-template-columns: minmax(240px, 30%) 1fr;
+    gap: 32px;
+    align-items: start;
+    border-bottom: 1px solid var(--line);
+    padding: 14px 0;
+  }
+  .stream-day:last-child {
+    border-bottom: 0;
+  }
+  .stream-head {
+    padding: 4px 10px;
+    border-radius: 13px;
+    background: var(--bg);
+    font-size: 14px;
+  }
+  .stream-head b {
+    font: 600 20px Georgia;
+    color: var(--a);
+    min-width: 30px;
+  }
+  .stream-head .link {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .stream-day[data-current='true'] .stream-head {
+    background: var(--soft);
+    color: var(--a);
+  }
+  .stream-items {
+    min-width: 0;
+  }
+  .stream-items .event {
+    min-height: 66px;
+  }
+  .stream-task {
+    display: flex;
+    align-items: center;
+  }
+  .stream-task .event {
+    min-width: 0;
+    flex: 1;
+  }
+  .stream-task .event:before {
+    display: none;
+  }
+  .stream-task:not(.checked) time,
+  .stream-task:not(.checked) time small {
+    color: var(--sun);
+  }
+  .stream-task .event > i {
+    border-radius: 3px;
+    border-color: var(--sun);
+    transform: rotate(45deg);
+  }
+  .stream-task.checked strong {
+    text-decoration: line-through;
+    color: var(--dim);
+  }
+  .stream-tick {
+    width: 44px;
+    flex: none;
+  }
+  .stream-tick span {
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 1.5px solid var(--dim);
+    height: 21px;
+    width: 21px;
+  }
+  .checked .stream-tick span {
+    background: var(--a);
+    color: var(--on);
+    border-color: var(--a);
+  }
+  .service-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .service-groups h3 {
+    font-size: 14px;
+    color: var(--a);
+    margin: 0 0 6px;
+  }
+  .service-groups a {
+    width: 100%;
+    border: none;
+    border-radius: 0;
+    border-bottom: 1px solid var(--line);
+    padding-inline: 0;
+  }
+  .service-groups a:last-child {
+    border-bottom: none;
+  }
+  @media (max-width: 760px) {
+    .service-groups {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .stream-day {
+      display: block;
+      padding: 6px 0;
+      border: 0;
+    }
+    .stream-head {
+      padding: 0 10px;
+    }
+    .week-mode {
+      font-size: 12px;
+    }
+    .week-mode button {
+      padding-inline: 10px;
+      gap: 4px;
+    }
+    .stream-items .event {
+      min-height: 64px;
+    }
+  }
+  @media (max-width: 370px) {
+    .week-mode {
+      gap: 5px;
+    }
+    .week-mode > fieldset {
+      width: 100%;
+    }
+    .week-mode button {
+      flex: 1;
+    }
+    .week-mode > span {
+      margin: auto;
+    }
+  }
+}
+.daily-shell {
+  .stream-task:not(:last-child) .event:before {
+    display: block;
+  }
+  .stream-task.checked .event > i {
+    border-color: var(--dim);
+  }
+  .week-nav small {
+    white-space: nowrap;
+  }
+  @media (max-width: 420px) {
+    .week-nav h2 small {
+      display: block;
+      margin: 3px 0 0;
+      font-size: 12px;
+    }
+  }
+}
+.daily-shell {
+  .next-course,
+  .study-slot,
+  .undo-task {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    margin-top: 12px;
+    border-radius: 14px;
+    background: var(--soft);
+    color: var(--a);
+    width: 100%;
+    text-align: left;
+    font-size: 14px;
+  }
+  .next-course {
+    background: var(--paper);
+    padding: 14px 20px;
+  }
+  :is(.next-course, .study-slot, .undo-task) span {
+    min-width: 0;
+    flex: 1;
+    overflow-wrap: anywhere;
+  }
+  .next-course strong,
+  .study-slot small {
+    display: block;
+    margin-top: 3px;
+    color: var(--fg);
+  }
+  .study-slot button {
+    background: var(--a);
+    color: var(--on);
+    border-radius: 12px;
+    padding: 11px 14px;
+    font-weight: 600;
+  }
+  .undo-task button {
+    flex-shrink: 0;
+  }
+  dialog .release-block {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  dialog .release-block input {
+    width: 20px;
+    height: 20px;
+  }
+  .next-course + .daily-columns,
+  .record-link + .daily-columns {
+    margin-top: 12px;
+  }
+  form .new-study[hidden] {
+    display: none;
+  }
+}
+.daily-shell {
+  .stop-options {
+    display: grid;
+    grid-template-columns: 1fr 1.35fr;
+    gap: 6px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .stop-options button,
+  .stop-list summary {
+    font-weight: 600;
+    font-size: 14px;
+    min-height: 42px;
+    background: var(--paper);
+    border-radius: 10px;
+    color: var(--red);
+    padding: 6px;
+  }
+  .stop-options button:last-child {
+    grid-column: 1 / -1;
+  }
+  .stop-list summary {
+    color: var(--a);
+    cursor: pointer;
+    min-height: 32px;
+  }
+  .stop-list p {
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .choices button.primary {
+    color: var(--on);
+    background: var(--a);
+    flex: 1.5;
+  }
+}
+
+.daily-shell .date-strip {
+  overflow: clip;
+  overflow-clip-margin: 4px;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.daily-shell .date-track {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.daily-shell .date-track .days {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.daily-shell .date-strip:active,
+.daily-shell .date-strip:active button {
+  cursor: grabbing;
 }

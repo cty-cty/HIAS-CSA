@@ -173,6 +173,7 @@ export function WeekMap<T extends Entry>({
                 <button
                   key={d}
                   aria-label={label}
+                  data-window-cell={occupied.length ? undefined : dayIndex + '-' + start}
                   title={label}
                   className={
                     overlap || previewConflict

@@ -605,3 +605,226 @@ html
     }
   }
 }
+
+/* One matching course family: keep the comparison and its actions together. */
+html
+  .campus.course-app.workspace-redesigned.lake-ui[data-mode][data-art][data-layout] {
+  .filter-result-count {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--muted);
+    font-size: 12px;
+    padding: 6px 16px;
+    min-height: 34px;
+    background: var(--surface);
+    flex-wrap: wrap;
+  }
+  .filter-result-count strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .filter-result-count button {
+    color: var(--blue);
+    margin-left: auto;
+    min-height: 36px;
+  }
+  .term-hint,
+  .pending-classes {
+    color: var(--muted);
+    padding: 10px 14px;
+    background: var(--fog);
+    font: 13px/1.65 system-ui;
+    margin: 0;
+    border-left: 3px solid var(--warm);
+  }
+  .spring-status {
+    display: block;
+    color: var(--blue);
+    font-size: 12px;
+    margin-top: 4px;
+  }
+  .spring-status[data-pending='true'] {
+    color: var(--warm);
+  }
+  .family-card[data-quick='true'] {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 14px 16px;
+    gap: 12px;
+  }
+  .quick-list {
+    border-block: 1px solid var(--line);
+  }
+  .quick-section {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 0;
+    min-width: 0;
+    scroll-margin-block: 110px;
+  }
+  .quick-section + .quick-section {
+    border-top: 1px solid var(--line);
+  }
+  .quick-section[data-preview='true'],
+  .quick-section[data-picked='true'] {
+    background: var(--soft);
+    box-shadow:
+      -10px 0 var(--soft),
+      10px 0 var(--soft),
+      -13px 0 var(--blue);
+  }
+  .quick-info {
+    display: grid;
+    grid-template-columns: minmax(110px, 1fr) minmax(140px, 1fr);
+    text-align: left;
+    color: var(--ink);
+    min-width: 0;
+    flex: 1;
+    gap: 1px 10px;
+    font-size: 13px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .quick-info b {
+    font-size: 14px;
+    font-weight: 650;
+  }
+  .quick-info small {
+    grid-column: 1/-1;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .quick-info em {
+    grid-column: 1/-1;
+    font-size: 12px;
+    font-style: normal;
+    color: var(--warm);
+  }
+  .quick-section strong,
+  .quick-try,
+  .quick-join {
+    display: inline-grid;
+    place-content: center;
+    min-width: 48px;
+    min-height: 42px;
+    padding: 0 10px;
+    color: var(--blue);
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    flex: none;
+  }
+  .quick-join {
+    background: var(--blue);
+    color: var(--on-action);
+  }
+  .quick-section[data-busy='true'] .quick-join {
+    color: var(--warm);
+    background: color-mix(in srgb, var(--warm) 10%, var(--surface));
+  }
+  .quick-try:hover,
+  .quick-info:hover b {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .quick-section button:focus-visible,
+  .filter-result-count button:focus-visible {
+    outline: 2px solid var(--blue);
+    outline-offset: 2px;
+  }
+  [data-quick='true'] .family-action {
+    flex-direction: row;
+  }
+  @media (max-width: 700px) {
+    .quick-info {
+      display: flex;
+      flex-direction: column;
+    }
+    .quick-try,
+    .quick-join {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 7px;
+    }
+    .quick-section {
+      gap: 3px;
+    }
+    .filter-result-count {
+      padding-block: 2px;
+    }
+  }
+}
+
+html .campus.course-app.workspace-redesigned.lake-ui[data-art] {
+  .guide-draft {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    padding: 2px clamp(14px, 2vw, 24px);
+    color: var(--muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .guide-draft strong {
+    color: var(--ink);
+  }
+  .guide-draft button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    gap: 4px;
+    flex: none;
+    font-weight: 600;
+    color: var(--blue);
+  }
+  .program-credit-overview {
+    background: var(--fog);
+  }
+  .program-credit-total strong,
+  .program-credit-sources .current-share {
+    color: var(--blue);
+  }
+  .program-credit-total span,
+  .program-credit-total small,
+  .program-credit-sources,
+  .audit-issue p,
+  .guide-progress .section-description,
+  .requirement-item span {
+    color: var(--muted);
+  }
+  .audit-issue {
+    border-color: var(--line);
+  }
+  .audit-issue button,
+  .active-filters button:not(.reset-filters) {
+    background: var(--soft);
+    color: var(--blue);
+  }
+  .active-filters .reset-filters,
+  .requirement-item button,
+  .requirement-item summary {
+    color: var(--blue);
+  }
+  .credit-track::-webkit-progress-bar {
+    background: var(--line);
+  }
+  .credit-track::-webkit-progress-value {
+    background: var(--blue);
+  }
+  .hs-look[data-preview='true'] {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+}
+html.dark .course-comparison-scroll .schedule-line :is(span, svg) {
+  color: #d2e3f4;
+}
+html.dark .course-comparison-scroll .comparison-clash {
+  color: #ffc2af;
+}

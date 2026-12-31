@@ -50,27 +50,34 @@ export function Campus() {
     };
   }, [file]);
   return (
-    <section className="panel campus">
+    <section className="panel daily-campus">
       <h2>校园服务</h2>
       <p>
         {online
           ? '在新页面打开，部分服务需登录学校账号。'
           : '当前离线，恢复网络后可访问外部网站。'}
       </p>
-      <div>
-        {links.map(([Icon, title, sub, url]) => (
-          <a key={url} href={url} target="_blank" rel="noreferrer">
-            <i>
-              <Icon size={21} />
-            </i>
-            <span>
-              <strong>{title}</strong>
-              <small>{sub}</small>
-            </span>
-            <ArrowUpRight size={17} />
-          </a>
-        ))}
-      </div>
+      <section className="service-groups">
+        {(['教务与办事', '讲座与研究'] as const).map((name, index) => (
+          <section key={name}>
+            <h3>{name}</h3>
+            {links
+              .slice(index * 3, index * 3 + 3)
+              .map(([Icon, title, sub, url]) => (
+                <a key={url} href={url} target="_blank" rel="noreferrer">
+                  <i>
+                    <Icon size={21} />
+                  </i>
+                  <span>
+                    <strong>{title}</strong>
+                    <small>{sub}</small>
+                  </span>
+                  <ArrowUpRight size={17} />
+                </a>
+              ))}
+          </section>
+        ))}{' '}
+      </section>
       <aside>
         <strong>
           <Smartphone size={18} />

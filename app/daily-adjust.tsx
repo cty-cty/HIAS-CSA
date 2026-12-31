@@ -1,5 +1,6 @@
 import { CalendarClock } from 'lucide-react';
 import {
+  shift,
   changeKey,
   clock,
   minutes,
@@ -27,12 +28,14 @@ export function AdjustActions({
   changes,
   edit,
   history,
+  cancel,
 }: {
   event: Appointment;
   term: string;
   changes: Change[];
   edit: (x: Change) => void;
   history: () => void;
+  cancel: (scope: 'week' | 'all') => void;
 }) {
   const { course, meeting: s, change } = event;
   if (!course || !s) return null;
@@ -72,17 +75,39 @@ export function AdjustActions({
             </button>
             <button
               type="button"
-              onClick={() => edit({ ...base, kind: 'cancel' })}
+              onClick={() =>
+                edit({ ...base, kind: 'move', date: shift(event.date, 7) })
+              }
             >
-              {action.cancel}
+              延期一周
             </button>
           </>
         )}
         <button
           type="button"
-          onClick={() => edit(extra ?? { ...base, kind: 'extra' })}
+          onClick={() =>
+            extra?.muted ? history() : edit(extra ?? { ...base, kind: 'extra' })
+          }
         >
-          {extra ? '修改补课' : action.extra}
+          {extra?.muted ? '查看已停补课' : extra ? '修改补课' : action.extra}
+        </button>
+      </div>
+      <div className="stop-options">
+        <button
+          type="button"
+          onClick={() =>
+            edit(
+              change ? { ...change, muted: true } : { ...base, kind: 'cancel' },
+            )
+          }
+        >
+          本次停课
+        </button>
+        <button type="button" onClick={() => cancel('week')}>
+          取消本周课次
+        </button>
+        <button type="button" onClick={() => cancel('all')}>
+          取消整门课全部课次
         </button>
       </div>
       {(change || extra) && (
@@ -114,7 +139,13 @@ export function AdjustFields({
         <br />
         仅调整本机工作台，选课方案和导出课表保持原样。
       </p>
-      {x.kind !== 'cancel' && (
+      {x.muted && (
+        <p>
+          仅取消这一次{x.kind === 'extra' ? '补课' : '调课'} ·{' '}
+          {when(x.date, x.from, x.to)}。可在调课记录恢复。
+        </p>
+      )}
+      {x.kind !== 'cancel' && !x.muted && (
         <>
           <label>
             上课日期
@@ -159,7 +190,7 @@ export function AdjustFields({
         </p>
       )}
       <button className="primary">
-        {x.kind === 'cancel' ? '确认停课' : '保存调整'}
+        {x.kind === 'cancel' || x.muted ? '确认停课' : '保存调整'}
       </button>
     </>
   );
@@ -178,8 +209,14 @@ export function ChangeRow({
   return (
     <div className="adjust">
       <strong>
-        {x.kind === 'cancel' ? '停课' : x.kind === 'extra' ? '补课' : '调课'} ·{' '}
-        {name}
+        {x.muted
+          ? '已停' + (x.kind === 'extra' ? '补课' : '调课')
+          : x.kind === 'cancel'
+            ? '停课'
+            : x.kind === 'extra'
+              ? '补课'
+              : '调课'}{' '}
+        · {name}
       </strong>
       <span>原　{when(x.original, x.start, x.end)}</span>
       {x.kind !== 'cancel' && (
@@ -192,7 +229,11 @@ export function ChangeRow({
           查看当天
         </button>
         <button type="button" onClick={restore}>
-          {x.kind === 'extra' ? '撤销补课' : '恢复原安排'}
+          {x.muted
+            ? '恢复本次课'
+            : x.kind === 'extra'
+              ? '撤销补课'
+              : '恢复原安排'}
         </button>
       </div>
     </div>

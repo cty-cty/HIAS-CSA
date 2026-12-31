@@ -39,7 +39,9 @@ self.addEventListener('fetch', (event) => {
           (key !== home ||
             response.headers.get('content-type')?.includes('text/html'))
         ) {
-          await cache.put(key, response.clone()).catch(() => {});
+          // Let Chrome consume the navigation body while the clone is cached.
+          // Waiting for the cache write first can stall a cold browser start.
+          event.waitUntil(cache.put(key, response.clone()).catch(() => {}));
         }
         if (response.status >= 500) return (await cache.match(key)) || response;
         return response;

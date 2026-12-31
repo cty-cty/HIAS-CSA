@@ -1,0 +1,93 @@
+/* Night surfaces are neutral. Reserve jade for navigation and actions. */
+html.dark[data-theme] {
+  --j-bg: #101820;
+  --j-paper: #1a242e;
+  --j-soft: #25323f;
+  --j-line: #3b4957;
+  --j-ink: #f3f0ea;
+  --j-muted: #bdc4cb;
+  --j-blue: #86d8c4;
+  --j-green: #233242;
+  --j-teal: #c4d9ee;
+  --j-red: #ffaaa6;
+  --j-warn: #ffd194;
+  --j-amber: #423228;
+  --j-low: inset 0 1px #ffffff0a, 0 4px 16px #05090e25;
+  --j-high: 0 14px 48px #05090e80;
+  --background: var(--j-bg);
+  --foreground: var(--j-ink);
+  --card: var(--j-paper);
+  --card-foreground: var(--j-ink);
+  --popover: var(--j-paper);
+  --popover-foreground: var(--j-ink);
+  --secondary: var(--j-soft);
+  --secondary-foreground: var(--j-ink);
+  --muted: var(--j-soft);
+  --muted-foreground: var(--j-muted);
+  --border: var(--j-line);
+  --input: var(--j-line);
+  --accent: var(--j-soft);
+  --accent-foreground: var(--j-ink);
+  --primary: var(--j-blue);
+  --primary-foreground: #102329;
+  --ring: var(--j-blue);
+  --destructive: var(--j-red);
+}
+html.dark .daily-shell[data-dark='true'] {
+  --on: #102329;
+  --hero: #172332;
+  --ice: #273b52;
+  --sky: #c2ddff;
+  .hero:before {
+    mask-image: linear-gradient(90deg, transparent, #0005 24%, black 69%);
+    @media (max-width: 760px) {
+      mask-image: linear-gradient(95deg, transparent 9%, #0001 36%, #0004 55%, black 83%);
+    }
+  }
+  .j-overview b, .today-clock b, .daily-logo { color: var(--fg); }
+  .board button:not(.warn) {
+    &[data-hue='0'] { background: #284346; color: #c3eee9; }
+    &[data-hue='1'] { background: #493828; color: #ffdaae; }
+    &[data-hue='2'] { background: #293f57; color: #c8e3ff; }
+    &[data-hue='3'] { background: #3c3452; color: #e2d6ff; }
+    &[data-hue='4'] { background: #492f3d; color: #ffd1dd; }
+    &[data-hue='5'] { background: #36412f; color: #dcf1bf; }
+  }
+}
+html.dark .campus.course-app.workspace-redesigned.lake-ui[data-mode][data-art='J'][data-layout] {
+  --surface: var(--j-paper);
+  --canvas: var(--j-bg);
+  --fog: var(--j-bg);
+  --soft: var(--j-soft);
+  --bar: #293b4c;
+  --rule: #536376;
+  --primary-foreground: #102329;
+  --on-action: #102329;
+  .hs-lake { --scene: #172332; --sky: #172332; }
+  .workspace-nav, .mobile-selection-bar { background: var(--j-paper); }
+  .workspace-nav .hs-brand, .window-title span { color: var(--j-ink); }
+  .window-goals button:not(:hover), .data-management-card-head :is(p,svg) {
+    color: var(--j-teal);
+  }
+  .data-management-card { background: var(--j-paper); }
+  [role='alert'].bg-rose-50 {
+    background: #3d2830;
+    color: var(--j-red);
+    border-color: #85505b;
+  }
+  [role='status'].bg-emerald-50 {
+    background: var(--j-green);
+    color: var(--j-teal);
+    border-color: var(--j-line);
+  }
+}
+html.dark .mobile-plan-sheet[data-slot='sheet-content'][data-side='right'] {
+  --plan-color: var(--j-blue);
+  --plan-soft: var(--j-soft);
+  --plan-panel: var(--j-paper);
+  --plan-fog: var(--j-bg);
+  --plan-ink: var(--j-ink);
+  --plan-info: var(--j-muted);
+  --plan-border: var(--j-line);
+  --plan-sky: linear-gradient(115deg, #202d38, #314356);
+}

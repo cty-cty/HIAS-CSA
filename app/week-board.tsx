@@ -1,3 +1,4 @@
+import {navigateEmpty} from './course-window'
 import { useState, useMemo } from 'react';
 import {
   CalendarDays,
@@ -108,6 +109,7 @@ export function WeekBoard({
     groups.flatMap((g) => g.meetings),
   );
   const unknown = courses.filter((c) => !c.schedules.length);
+  const firstFree=weekPlan.flatMap((groups,d)=>periods.filter(n=>!groups.some(g=>g.start<=n&&g.end>=n)).map(n=>d+'-'+n))[0]
   const busyDays = weekPlan.filter((groups) => groups.length).length;
   function visit(id: string) {
     setActive(null);
@@ -219,6 +221,7 @@ export function WeekBoard({
           选择空白节次查找本周可选课程。
         </p>
       )}
+      {!agenda&&meetings.length>0&&<p className="window-hint">点空白节次找课，可延长时段。方向键切换空格。按整门课检查冲突。</p>}
       {agenda && meetings.length > 0 ? (
         <div className="agenda">
           {weekPlan.map(
@@ -271,6 +274,9 @@ export function WeekBoard({
                     <button
                       key={n}
                       className="timetable-cell empty-period"
+                      onKeyDown={navigateEmpty}
+                      tabIndex={firstFree===dayIndex+'-'+n?0:-1}
+                      data-window-cell={dayIndex+'-'+n}
                       style={pos}
                       aria-label={`查找第${week}周${days[dayIndex]}第${n}节课程`}
                       onClick={() => find({ week, dayIndex, start: n, end: n })}

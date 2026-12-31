@@ -1,3 +1,4 @@
+import {navigateEmpty} from './course-window'
 import {
   CalendarDays,
   ChevronDown,
@@ -93,7 +94,9 @@ export function LakePlanner({
   impact,
   openDrafts,
   canCompare,
-  uncertain,
+  availability,
+  pending,
+  uncertain,backup,pendingTotal,
   cancelPreview,
 }: {
   switcher?: TrialSwitcher;
@@ -124,7 +127,9 @@ export function LakePlanner({
   impact: string;
   openDrafts: () => void;
   canCompare: boolean;
-  uncertain: boolean;
+  availability: string;
+  pending: number;
+  uncertain: boolean;backup:()=>void;pendingTotal:number;
   cancelPreview: () => void;
 }) {
   const pct = (n: number, max: number) =>
@@ -202,6 +207,7 @@ export function LakePlanner({
   const previous = replacing
     ? courses.find((c) => c.id === replacing)
     : undefined;
+  const firstFree=days.flatMap((_,d)=>periods.filter(n=>!events.some(e=>e.s.dayIndex===d&&e.s.start<=n&&e.s.end>=n)).map(n=>d+'-'+n))[0]
   const occupied = new Set(events.map((e) => e.s.dayIndex));
   const weekdays = (indices: number[]) =>
     indices.map((i) => '周' + days[i]).join('、');
@@ -236,6 +242,7 @@ export function LakePlanner({
           <span>{attention} ›</span>
         </button>
       </div>
+      <div className="j-plan"><button onClick={guide}>培养累计 <b>{total}{target!==null?' / '+target:' 分'}</b></button><span data-risk={conflictCount>0}>{conflictCount} 组{pendingTotal?'已知':''}冲突{pendingTotal?' · '+pendingTotal+' 待排':''}</span><button onClick={backup}>备份</button></div>
       <div className="hs-box hs-week">
         <div className="hs-head">
           <button onClick={open}>
@@ -301,13 +308,14 @@ export function LakePlanner({
                   {clash ? '查看冲突' : '查看上课'} · 第 {suggestedWeek} 周
                 </button>
               )}
-              <span className={clash ? 'hs-warn' : ''}>
-                {clash ||
-                  (!preview.schedules.some((s) => s.weeks.length)
-                    ? '排课待定'
-                    : !events.some((e) => e.c === preview)
-                      ? '本周无课'
-                      : '✓ 无已知冲突')}
+              <span className={clash || pending ? 'hs-warn' : ''}>
+                {clash
+                  ? clash +
+                    (pending ? ' · 另有 ' + pending + ' 门排课待定' : '')
+                  : (suggestedWeek !== week &&
+                    !events.some((e) => e.c === preview)
+                      ? '本周无课 · '
+                      : '') + availability}
               </span>
             </>
           ) : (
@@ -356,6 +364,7 @@ export function LakePlanner({
             </div>
           </section>
         )}
+        {!preview&&<p className="window-hint">点空白节次找课，可延长时段。方向键切换空格。</p>}
         <div className="hs-grid">
           <span>节次</span>
           {days.map((d) => (
@@ -368,7 +377,10 @@ export function LakePlanner({
                 <button
                   style={{ gridRow: n + 1, gridColumn: j + 2 }}
                   key={d}
-                  tabIndex={-1}
+                  disabled={events.some(e=>e.s.dayIndex===j&&e.s.start<=n&&e.s.end>=n)}
+                  onKeyDown={navigateEmpty}
+                  tabIndex={firstFree===j+'-'+n?0:-1}
+                  data-window-cell={j+'-'+n}
                   aria-label={'查找周' + d + '第' + n + '节课程'}
                   onClick={() => find(j, n)}
                 />

@@ -1,6 +1,9 @@
 import type { Course } from './course-explorer';
 export const DAILY_KEY = 'hias-daily-v1';
+export type StudyBlock = { date: string; time: string; end: string };
 export type Entry = {
+  block?: StudyBlock;
+  category?: 'lecture' | 'exam';
   id: string;
   title: string;
   date: string;
@@ -14,7 +17,34 @@ export type CalendarSetup = {
   start: string;
   fixed?: { name: string; ids: string[] };
 };
+export type Stop = { term: string; courseId: string } & (
+  | { scope: 'week'; week: string }
+  | { scope: 'all'; week?: never }
+);
+export function stopKey(x: Stop) {
+  return JSON.stringify([x.term, x.courseId, x.scope, x.week]);
+}
+function validStop(x: Stop) {
+  return (
+    !!x &&
+    typeof x.term === 'string' &&
+    !!x.term.trim() &&
+    typeof x.courseId === 'string' &&
+    !!x.courseId.trim() &&
+    ((x.scope === 'all' && x.week === undefined) ||
+      (x.scope === 'week' && validDate(x.week) && dayIndex(x.week) === 0))
+  );
+}
+export function stopped(stops: Stop[], term: string, id: string, week: string) {
+  return stops.some(
+    (x) =>
+      x.term === term &&
+      x.courseId === id &&
+      (x.scope === 'all' || x.week === week),
+  );
+}
 export type Change = {
+  muted?: true;
   term: string;
   courseId: string;
   original: string;
@@ -37,8 +67,10 @@ export function changeKey(c: Change) {
   ]);
 }
 export function replaceChange(list: Change[] = [], c: Change, remove = false) {
-  const rest = list.filter((x) => changeKey(x) !== changeKey(c));
-  return remove ? rest : [...rest, c];
+  const key = changeKey(c);
+  const index = list.findIndex((x) => changeKey(x) === key);
+  if (remove) return list.filter((_, i) => i !== index);
+  return index < 0 ? [...list, c] : list.map((x, i) => (i === index ? c : x));
 }
 function slot(a: number, b: number) {
   return (
@@ -55,11 +87,13 @@ function validChange(c: Change) {
     slot(c.start, c.end) &&
     slot(c.from, c.to) &&
     typeof c.room === 'string' &&
+    (c.muted === undefined || (c.muted === true && c.kind !== 'cancel')) &&
     ['move', 'extra', 'cancel'].includes(c.kind)
   );
 }
 export type DailyData = {
   changes?: Change[];
+  stops?: Stop[];
   items: Entry[];
   calendars: CalendarSetup[];
 };
@@ -79,6 +113,10 @@ export function validDaily(v: unknown): v is DailyData {
   const x = v as DailyData;
   return (
     !!x &&
+    (x.stops === undefined ||
+      (Array.isArray(x.stops) &&
+        x.stops.every(validStop) &&
+        new Set(x.stops.map(stopKey)).size === x.stops.length)) &&
     (x.changes === undefined ||
       (Array.isArray(x.changes) &&
         x.changes.every(validChange) &&
@@ -94,6 +132,16 @@ export function validDaily(v: unknown): v is DailyData {
         typeof t.note === 'string' &&
         validDate(t.date) &&
         time(t.time) &&
+        (t.category === undefined ||
+          (!!t.end && (t.category === 'lecture' || t.category === 'exam'))) &&
+        (t.block === undefined ||
+          (!t.end &&
+            !!t.block &&
+            validDate(t.block.date) &&
+            time(t.block.time) &&
+            time(t.block.end) &&
+            t.block.time < t.block.end &&
+            t.block.date + t.block.end <= t.date + t.time)) &&
         (t.end === undefined || (time(t.end) && t.end > t.time)) &&
         (t.done === undefined || typeof t.done === 'boolean'),
     ) &&
@@ -153,13 +201,19 @@ export function weekEvents(
   courses: Course[],
   items: Entry[],
   changes: Change[] = [],
+  calendar?: { term: string; stops: Stop[] },
 ) {
   const first = monday(date),
     last = shift(first, 6),
     week = teachingWeek(date, start);
   const events: Appointment[] = [];
   for (const c of courses) {
-    const edits = changes.filter((x) => x.courseId === c.id);
+    // Apply ranges to the destination week. The original stays suppressed by its move.
+    if (calendar && stopped(calendar.stops, calendar.term, c.id, first))
+      continue;
+    const edits = changes.filter(
+      (x) => x.courseId === c.id && (!calendar || x.term === calendar.term),
+    );
     for (const s of c.schedules) {
       if (
         s.dayIndex < 0 ||
@@ -196,6 +250,7 @@ export function weekEvents(
         add(s, original);
       for (const x of matches) {
         if (
+          x.muted ||
           x.kind === 'cancel' ||
           x.date < first ||
           x.date > last ||
@@ -225,6 +280,18 @@ export function weekEvents(
   for (const t of items)
     if (t.end && t.date >= first && t.date <= last)
       events.push({ ...t, end: t.end, item: t });
+    else if (
+      t.block &&
+      !t.done &&
+      t.block.date >= first &&
+      t.block.date <= last
+    )
+      events.push({
+        ...t.block,
+        title: '自习 · ' + t.title,
+        note: t.note || '待办时段',
+        item: t,
+      });
   return events.sort(
     (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
   );
@@ -285,5 +352,59 @@ export function deadlineWindow(items: Entry[], date: string, today: string) {
       !t.end &&
       t.date <= through &&
       (t.date >= from || (!t.done && date === today)),
+  );
+}
+
+// Show half-hour choices in the daytime window, after the last overlapping meeting.
+export function freeSlots(
+  date: string,
+  today: string,
+  now: string,
+  events: Appointment[],
+) {
+  const result: StudyBlock[] = [];
+  if (date < today) return result;
+  let cursor = Math.max(
+    480,
+    date === today ? Math.ceil(minutes(now) / 5) * 5 : 0,
+  );
+  function fill(until: number) {
+    while (cursor + 30 <= Math.min(until, 1320)) {
+      result.push({ date, time: clock(cursor), end: clock(cursor + 30) });
+      cursor += 30;
+    }
+  }
+  for (const e of events
+    .filter((e) => e.date === date)
+    .sort((a, b) => a.time.localeCompare(b.time))) {
+    fill(minutes(e.time));
+    cursor = Math.max(cursor, minutes(e.end));
+  }
+  fill(1320);
+  return result;
+}
+
+// Count only lessons that will disappear, including makeups outside teaching weeks.
+export function affectedLessons(
+  stop: Stop,
+  course: Course,
+  anchor: string,
+  periods: string[],
+  duration: number,
+  data: DailyData,
+) {
+  const weeks = new Set<string>();
+  if (stop.scope === 'week') weeks.add(stop.week);
+  else {
+    if (anchor) for (let i = 0; i < 20; i++) weeks.add(shift(anchor, i * 7));
+    for (const x of data.changes ?? [])
+      if (x.term === stop.term && x.courseId === course.id)
+        weeks.add(monday(x.date));
+  }
+  return [...weeks].sort().flatMap((day) =>
+    weekEvents(day, anchor, periods, duration, [course], [], data.changes, {
+      term: stop.term,
+      stops: data.stops ?? [],
+    }),
   );
 }

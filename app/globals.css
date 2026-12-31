@@ -15,6 +15,9 @@
 @import './sections.css';
 @import './daily.css';
 
+@import "./journey.css";
+@import "./window.css";
+@import "./night.css";
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
@@ -3339,14 +3342,16 @@ button {
 .workspace-feedback {
   padding: 0.8rem 1rem;
   margin-top: 1rem;
-  border: 1px solid #c9e4dc;
+  border: 1px solid var(--j-line);
   border-radius: 0.6rem;
-  background: #eff8f4;
+  color: var(--j-teal);
+  background: var(--j-green);
   font-size: 0.875rem;
 }
 .workspace-feedback.is-error {
-  border-color: #eebdc6;
-  background: #fff0f3;
+  color: var(--j-red);
+  border-color: currentColor;
+  background: var(--j-paper);
 }
 .selection-toast {
   position: fixed;

@@ -1,3 +1,11 @@
+// Earlier versions stored explicit daily navigation on hashless history entries.
+export function isCatalogEntry() {
+  const { hash } = window.location;
+  if (hash) return hash === '#courses' || hash === '#workspace-content';
+  const view = window.history.state?.dailyView;
+  return !(Number.isInteger(view) && view >= 0 && view <= 4);
+}
+
 export type PlanScope = 'all' | 'core' | 'professional';
 export type TimeSlot = {
   week: number;
@@ -6,7 +14,19 @@ export type TimeSlot = {
   end: number;
 };
 export type CatalogBrowse = {
+  // Travel with this term's browse snapshot, independently of editable filters.
+  origin?: {
+    termId: string;
+    y: number;
+    source: 'guide' | 'board' | 'planner' | 'map';
+    mode: 'catalog' | 'timetable';
+    expanded: boolean;
+    slot?: TimeSlot;
+  };
   slot?: TimeSlot;
+  target?: import('./course-window').Target;
+  fullOnly?:boolean;
+  eligibleOnly?:boolean;
   degreeGap?: boolean;
   sort?: 'plan' | 'high' | 'low' | 'time';
   exam?: string;
@@ -17,6 +37,7 @@ export type CatalogBrowse = {
   category: string;
   day: string;
   onlyNoConflict: boolean;
+  additionsOnly?: boolean;
   multiOnly?: boolean;
   onlySelected: boolean;
   scope: PlanScope;
@@ -71,7 +92,7 @@ export function catalogNavigationReducer(
       'exam',
       'credits',
       'sort',
-      'slot',
+      'slot','target','fullOnly','eligibleOnly',
       'degreeGap',
       'query',
       'college',
@@ -79,6 +100,7 @@ export function catalogNavigationReducer(
       'category',
       'day',
       'onlyNoConflict',
+      'additionsOnly',
       'multiOnly',
       'scope',
     ].some((key) => key in action.patch);
